@@ -1,0 +1,52 @@
+import { state, visitsRange } from "./dash-data.js";
+import { visitsIn } from "./dash-analytics.js";
+import { $, filterBar, bindFilters, dataTable, skeleton, locBadge, exportXlsx } from "./dash-ui.js";
+import { esc, normText, fmtShortDate, fmtTime, fmtDist, weekStartOf, mapsLink } from "./shared-utils.js";
+import { LOC_STATUS, VISIT_KIND } from "./shared-constants.js";
+import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
+import { visitDetail } from "./dash-visitdetail.js";
+
+const f = newFilters("week"); const x = { text: "", loc: "", kind: "" };
+export default {
+  title: "سجل الزيارات",
+  async render(host) {
+    if (!isReady("reps", "visits")) { host.innerHTML = skeleton(4); return; }
+    const t = today();
+    const extra = `<div><label>حالة الموقع</label><select id="x-loc" class="form-select"><option value="">الكل</option>${["matched", "mismatch", "reference"].map(k => `<option value="${k}" ${x.loc === k ? "selected" : ""}>${LOC_STATUS[k].label}</option>`).join("")}</select></div>
+      <div><label>نوع الزيارة</label><select id="x-kind" class="form-select"><option value="">الكل</option>${Object.entries(VISIT_KIND).map(([k, v]) => `<option value="${k}" ${x.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      <div style="flex:2"><label>بحث (طبيب / ملاحظات / منتج)</label><input id="x-text" class="form-control" value="${esc(x.text)}"></div>`;
+    host.innerHTML = filterBar({ reps: repsList(), areas: areasList(), f, extra }) + `<div class="card-x"><div class="d-flex justify-content-between mb-2"><h6 id="v-h">سجل الزيارات</h6>
+      <button class="btn btn-soft" id="v-exp"><i class="bi bi-file-earmark-arrow-down ms-1"></i> تصدير Excel</button></div><div id="v-tbl">${skeleton(2)}</div></div>`;
+    bindFilters(host, f, () => this.render(host), t, weekStartOf);
+    $("#x-loc", host).onchange = e => { x.loc = e.target.value; draw(); };
+    $("#x-kind", host).onchange = e => { x.kind = e.target.value; draw(); };
+    $("#x-text", host).oninput = e => { x.text = e.target.value; draw(); };
+    const base = await visitsRange(f.from, f.to);
+    let rows = [];
+    const draw = () => {
+      const q = normText(x.text);
+      rows = visitsIn(base, f.from, f.to, f).filter(v => (!x.loc || v.locationStatus === x.loc) && (!x.kind || v.kind === x.kind) &&
+        (!q || normText([v.doctorName, v.notes, (v.products || []).join(" "), v.repName].join(" ")).includes(q)));
+      dataTable($("#v-tbl", host), [
+        { t: "التاريخ", render: v => esc(fmtShortDate(v.dayKey)), val: v => v.dayKey + (v.deviceTime || "") },
+        { t: "الوقت", render: v => fmtTime(v.deviceTime), val: v => v.deviceTime || "" },
+        { t: "المندوب", render: v => esc(v.repName), val: v => v.repName },
+        { t: "الطبيب", render: v => `<b>${esc(v.doctorName)}</b>`, val: v => v.doctorName },
+        { t: "المنطقة", render: v => esc(v.area), val: v => v.area },
+        { t: "الحالة", render: v => `<span class="badge-soft b-navy">${VISIT_KIND[v.kind]}</span>`, val: v => v.kind },
+        { t: "الموقع", render: v => locBadge(v), val: v => v.locationStatus },
+        { t: "دقة GPS", render: v => v.accuracy + " م", val: v => v.accuracy },
+        { t: "المسافة", render: v => fmtDist(v.refDistance), val: v => v.refDistance ?? -1 },
+        { t: "المنتجات", render: v => esc((v.products || []).join("، ")) || "—" },
+        { t: "العينات", render: v => esc((v.samples || []).join("، ")) || "—" },
+        { t: "الملاحظات", render: v => `<span title="${esc(v.notes)}">${esc((v.notes || "").slice(0, 40))}${(v.notes || "").length > 40 ? "…" : ""}</span>` },
+        { t: "", render: v => `<a class="btn btn-soft btn-sm" target="_blank" rel="noopener" href="${mapsLink(v.lat, v.lng)}"><i class="bi bi-box-arrow-up-right"></i></a>` }
+      ], rows, { onRow: visitDetail, sortIdx: 0, sortDir: -1 });
+      $("#v-h", host).textContent = `سجل الزيارات (${rows.length})`;
+    };
+    draw();
+    $("#v-exp", host).onclick = () => exportXlsx(`سجل-الزيارات-${f.from}-${f.to}.xlsx`, [{ name: "الزيارات",
+      headers: ["التاريخ", "الوقت", "المندوب", "الطبيب", "المنطقة", "نوع الزيارة", "حالة الموقع", "دقة GPS (م)", "المسافة (م)", "المنتجات", "العينات", "الملاحظات", "خط العرض", "خط الطول"],
+      rows: rows.map(v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area, VISIT_KIND[v.kind], LOC_STATUS[v.locationStatus]?.label, v.accuracy, v.refDistance ?? "", (v.products || []).join("، "), (v.samples || []).join("، "), v.notes, v.lat, v.lng]) }]);
+  }
+};

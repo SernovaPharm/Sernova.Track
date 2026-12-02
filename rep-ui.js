@@ -1,0 +1,74 @@
+import { esc } from "./shared-utils.js";
+import { LOC_STATUS } from "./shared-constants.js";
+
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+export function toast(msg, type = "inf", ms = 3500) {
+  const el = document.createElement("div");
+  el.className = "toast-i " + type; el.textContent = msg;
+  $("#toasts").appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .3s"; setTimeout(() => el.remove(), 300); }, ms);
+}
+
+export function openSheet(html, onMount) {
+  const root = $("#sheet-root");
+  const bg = document.createElement("div");
+  bg.className = "sheet-bg";
+  bg.innerHTML = `<div class="sheet"><div class="grab"></div>${html}</div>`;
+  root.appendChild(bg);
+  document.body.style.overflow = "hidden";
+  const close = () => { bg.remove(); if (!root.children.length) document.body.style.overflow = ""; };
+  bg.addEventListener("mousedown", e => { if (e.target === bg) close(); });
+  bg.addEventListener("click", e => { if (e.target.closest("[data-close]")) close(); });
+  onMount && onMount($(".sheet", bg), close);
+  return close;
+}
+
+export function confirmBox(message, okText = "تأكيد", danger = false) {
+  return new Promise(res => {
+    let done = false;
+    const close = openSheet(`
+      <div class="text-center mb-3"><i class="bi ${danger ? "bi-exclamation-triangle text-danger" : "bi-question-circle text-warning"}" style="font-size:2.4rem"></i></div>
+      <p class="text-center fw-bold mb-4">${message}</p>
+      <div class="d-flex gap-2"><button class="btn btn-soft flex-fill" data-close>إلغاء</button>
+      <button class="btn ${danger ? "btn-danger" : "btn-navy"} flex-fill" id="cb-ok">${okText}</button></div>`,
+      (sh, cl) => { $("#cb-ok", sh).onclick = () => { done = true; cl(); res(true); }; });
+    const obs = new MutationObserver(() => { if (!document.body.contains($(".sheet-bg"))) { obs.disconnect(); if (!done) res(false); } });
+    obs.observe($("#sheet-root"), { childList: true });
+  });
+}
+
+export function skeleton(n = 4) { return Array.from({ length: n }, () => '<div class="skel"></div>').join(""); }
+export function empty(icon, text) { return `<div class="empty"><i class="bi ${icon}"></i>${text}</div>`; }
+export function locBadge(v) {
+  const s = LOC_STATUS[v._pending ? "pending" : v.locationStatus] || LOC_STATUS.matched;
+  return `<span class="badge-soft b-${s.cls}">${s.label}</span>`;
+}
+
+// حقل وسوم (منتجات / عينات)
+export function chipInput(root, { placeholder, suggestionsKey, initial = [] }) {
+  const items = [...initial];
+  const sugg = JSON.parse(localStorage.getItem(suggestionsKey) || "[]");
+  const id = "dl_" + Math.random().toString(36).slice(2, 7);
+  root.innerHTML = `<div class="chips"></div><div class="input-group"><input class="form-control" list="${id}" placeholder="${placeholder}" enterkeyhint="done">
+    <button type="button" class="btn btn-soft"><i class="bi bi-plus-lg"></i></button></div>
+    <datalist id="${id}">${sugg.map(s => `<option value="${esc(s)}">`).join("")}</datalist>`;
+  const box = root.querySelector(".chips"), inp = root.querySelector("input");
+  const draw = () => {
+    box.innerHTML = items.map((t, i) => `<span class="chip">${esc(t)}<button type="button" data-i="${i}">×</button></span>`).join("");
+  };
+  const add = () => {
+    const v = inp.value.replace(/[،,]+$/, "").trim();
+    if (v && !items.includes(v) && v.length <= 80) items.push(v);
+    inp.value = ""; draw();
+  };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); } });
+  root.querySelector("button.btn-soft").onclick = add;
+  box.addEventListener("click", e => { const b = e.target.closest("button[data-i]"); if (b) { items.splice(+b.dataset.i, 1); draw(); } });
+  draw();
+  return {
+    get: () => { add(); return [...items]; },
+    remember: () => { const all = [...new Set([...items, ...sugg])].slice(0, 60); localStorage.setItem(suggestionsKey, JSON.stringify(all)); }
+  };
+}

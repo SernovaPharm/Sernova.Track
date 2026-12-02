@@ -1,0 +1,11 @@
+import { state } from "./dash-data.js";
+import { dayKeyOf, weekStartOf } from "./shared-utils.js";
+export const today = () => dayKeyOf();
+export const repsList = () => [...state.reps.values()].sort((a, b) => a.name.localeCompare(b.name, "ar"));
+export const areasList = () => [...new Set([...state.doctors.values()].map(d => d.area).concat([...state.reps.values()].map(r => r.area)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+export function newFilters(preset = "today") {
+  const t = today();
+  return { rep: "", area: "", from: preset === "week" ? weekStartOf(t) : preset === "month" ? t.slice(0, 8) + "01" : t, to: t };
+}
+export const repName = id => state.reps.get(id)?.name || "—";
+export const isReady = (...k) => k.every(x => state.ready[x]);

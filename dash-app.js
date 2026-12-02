@@ -1,0 +1,67 @@
+import { watchAuth, login, logout, errText, state, subscribe } from "./dash-data.js";
+import { $, $$, toast } from "./dash-ui.js";
+import { esc } from "./shared-utils.js";
+import overview from "./dash-page-overview.js";
+import reps from "./dash-page-reps.js";
+import doctors from "./dash-page-doctors.js";
+import plans from "./dash-page-plans.js";
+import visits from "./dash-page-visits.js";
+import map from "./dash-page-map.js";
+import reports from "./dash-page-reports.js";
+import settings from "./dash-page-settings.js";
+
+const PAGES = {
+  overview: [overview, "bi-speedometer2"], reps: [reps, "bi-people"], doctors: [doctors, "bi-person-vcard"], plans: [plans, "bi-calendar-week"],
+  visits: [visits, "bi-clipboard2-check"], map: [map, "bi-map"], reports: [reports, "bi-file-earmark-bar-graph"], settings: [settings, "bi-gear"]
+};
+let current = "overview", signedIn = false, timer = null, active = null;
+
+function renderLogin(err = "") {
+  $("#app").innerHTML = `<div class="login-wrap"><form class="login-card" id="lf"><div class="login-logo mx-auto mb-3">PT</div>
+    <h4 class="text-center fw-bold" style="color:var(--navy)">PharmaTrack</h4><p class="text-center text-secondary mb-4">لوحة تحكم المدير</p>
+    <label class="form-label fw-bold">البريد الإلكتروني</label><input id="l-e" type="email" class="form-control mb-3" autocomplete="username" required>
+    <label class="form-label fw-bold">كلمة المرور</label><input id="l-p" type="password" class="form-control mb-3" autocomplete="current-password" required>
+    <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}</div>
+    <button class="btn btn-gold w-100 py-2" id="l-b">دخول</button></form></div>`;
+  $("#lf").onsubmit = async e => {
+    e.preventDefault(); const b = $("#l-b"); b.disabled = true;
+    try { await login($("#l-e").value, $("#l-p").value); } catch (x) { $("#l-err").innerHTML = `<div class="alert alert-danger py-2">${esc(errText(x))}</div>`; b.disabled = false; }
+  };
+}
+function renderShell() {
+  $("#app").innerHTML = `<aside class="side" id="side"><div class="brand"><div class="logo">PT</div>PharmaTrack</div>
+    <nav>${Object.entries(PAGES).map(([k, [p, ic]]) => `<a class="nl" href="#/${k}" data-k="${k}"><i class="bi ${ic}"></i>${p.title}</a>`).join("")}</nav>
+    <div class="foot"><div class="small mb-2 text-truncate">${esc(state.me.email)}</div><button class="btn btn-soft w-100 btn-sm" id="out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button></div></aside>
+    <div class="backdrop" id="bd"></div>
+    <div class="main"><div class="tb"><button class="btn btn-soft d-lg-none" id="burger"><i class="bi bi-list"></i></button><h4 id="ttl"></h4></div><div class="page" id="page"></div></div>`;
+  $("#out").onclick = logout;
+  $("#burger").onclick = () => { $("#side").classList.add("open"); $("#bd").classList.add("show"); };
+  $("#bd").onclick = closeSide;
+  $$(".nl").forEach(a => a.onclick = closeSide);
+  go();
+}
+function closeSide() { $("#side")?.classList.remove("open"); $("#bd")?.classList.remove("show"); }
+function go() {
+  if (!signedIn) return;
+  const k = (location.hash.replace("#/", "") || "overview"); current = PAGES[k] ? k : "overview";
+  const [page] = PAGES[current];
+  if (active && active !== page && active.destroy) active.destroy();
+  if (active !== page) { const h = $("#page"); if (h) { delete h.dataset.built; h.innerHTML = ""; } }
+  active = page;
+  $$(".nl").forEach(a => a.classList.toggle("active", a.dataset.k === current));
+  $("#ttl").textContent = page.title;
+  page.render($("#page"));
+}
+window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
+// تحديث حي للصفحة عند وصول بيانات جديدة (بدون إزعاج أثناء الكتابة)
+subscribe(() => {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    if (!signedIn) return;
+    const ae = document.activeElement;
+    if (ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName) && $("#page")?.contains(ae)) return;
+    if (document.querySelector(".modal.show")) return;
+    go();
+  }, 500);
+});
+watchAuth(() => { signedIn = true; renderShell(); }, () => { signedIn = false; active = null; renderLogin(); }, e => { signedIn = false; active = null; renderLogin(errText(e)); });

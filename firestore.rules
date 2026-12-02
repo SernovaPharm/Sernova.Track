@@ -1,0 +1,89 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function profPath() { return /databases/$(database)/documents/profiles/$(request.auth.uid); }
+    function hasProf() { return signedIn() && exists(profPath()); }
+    function prof() { return get(profPath()).data; }
+    function isManager() { return hasProf() && prof().role == 'manager'; }
+    function repId() { return prof().repId; }
+    function isRep() {
+      return hasProf() && prof().role == 'rep'
+        && get(/databases/$(database)/documents/users/$(prof().repId)).data.status == 'active';
+    }
+    function isStr(v, mx) { return v is string && v.size() > 0 && v.size() <= mx; }
+
+    // ربط حساب الدخول بالدور: يقرأه صاحبه أو المدير، ويكتبه المدير فقط
+    match /profiles/{uid} {
+      allow read: if isManager() || (signedIn() && request.auth.uid == uid);
+      allow create, update, delete: if isManager();
+    }
+
+    // بيانات المناديب
+    match /users/{id} {
+      allow read: if isManager() || (hasProf() && prof().repId == id);
+      allow create, update: if isManager();
+      allow delete: if false;
+    }
+
+    // فهرس الدخول بالكود: يعرض بريد الدخول الداخلي فقط
+    match /loginIndex/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if isManager();
+    }
+
+    match /doctors/{id} {
+      allow read: if isManager() || (isRep() && (resource == null || resource.data.repId == repId()));
+      allow create: if isManager() || (
+        isRep() && request.resource.data.repId == repId()
+        && isStr(request.resource.data.name, 120) && isStr(request.resource.data.area, 120));
+      allow update: if isManager() || (
+        isRep() && resource.data.repId == repId() && request.resource.data.repId == repId()
+        && isStr(request.resource.data.name, 120) && isStr(request.resource.data.area, 120)
+        // الموقع المرجعي يُسجَّل مرة واحدة فقط، ولا يغيّره المندوب بعد ذلك
+        && (resource.data.get('refLocation', null) == null
+            || request.resource.data.get('refLocation', null) == resource.data.get('refLocation', null)));
+      allow delete: if isManager() || (isRep() && resource.data.repId == repId());
+    }
+
+    match /plans/{id} {
+      allow read: if isManager() || (isRep() && (resource == null || resource.data.repId == repId()));
+      allow create: if isRep() && request.resource.data.repId == repId()
+        && id == repId() + '_' + request.resource.data.weekStart
+        && request.resource.data.status in ['draft', 'submitted'];
+      // المندوب يعدّل المسودة فقط؛ بعد الاعتماد يفتحها المدير
+      allow update: if isManager() || (
+        isRep() && resource.data.repId == repId() && resource.data.status == 'draft'
+        && request.resource.data.repId == repId()
+        && request.resource.data.weekStart == resource.data.weekStart
+        && request.resource.data.status in ['draft', 'submitted']);
+      allow delete: if isManager();
+    }
+
+    // الزيارات: إنشاء فقط. لا تعديل ولا حذف لأي أحد
+    match /visits/{id} {
+      allow read: if isManager() || (isRep() && resource.data.repId == repId());
+      allow create: if isRep()
+        && request.resource.data.repId == repId()
+        && request.resource.data.serverTime == request.time
+        && isStr(request.resource.data.notes, 2000)
+        && request.resource.data.lat is number && request.resource.data.lng is number
+        && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && request.resource.data.accuracy is number
+        && request.resource.data.locationStatus in ['matched', 'mismatch', 'reference']
+        && request.resource.data.kind in ['planned', 'late', 'unplanned'];
+      allow update, delete: if false;
+    }
+
+    // سجل العمليات: إضافة فقط
+    match /logs/{id} {
+      allow read: if isManager();
+      allow create: if hasProf() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.serverTime == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

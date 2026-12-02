@@ -1,0 +1,216 @@
+import { app, auth, db, firebaseConfig } from "./shared-firebase-config.js";
+import {
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, onSnapshot, writeBatch, serverTimestamp,
+  signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, getAuth, initializeApp, deleteApp
+} from "./shared-fb.js";
+import { normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems } from "./shared-utils.js";
+import { PIN_LENGTH } from "./shared-constants.js";
+
+export const state = { uid: null, me: null, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], ready: {}, cacheFrom: null, unsubs: [] };
+const subs = new Set();
+export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+const notify = () => subs.forEach(f => f());
+
+export function errText(e) {
+  const c = e.code || "";
+  if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found") || c.includes("invalid-email")) return "البريد أو كلمة المرور غير صحيحة";
+  if (c.includes("too-many-requests")) return "محاولات كثيرة. انتظر قليلًا";
+  if (c.includes("email-already-in-use")) return "هذا الكود مستخدم بالفعل في حساب دخول";
+  if (c.includes("permission-denied")) return "لا تملك صلاحية (تحقق من نشر قواعد Firestore ومن ملف المدير profiles)";
+  if (c.includes("network")) return "لا يوجد اتصال بالإنترنت";
+  return e.message || "حدث خطأ غير متوقع";
+}
+
+/* ---------- الدخول ---------- */
+export const login = (email, pass) => signInWithEmailAndPassword(auth, email.trim(), pass);
+export function logout() { stop(); return signOut(auth); }
+export function watchAuth(onUser, onNone, onError) {
+  return onAuthStateChanged(auth, async u => {
+    if (!u) { stop(); return onNone(); }
+    try {
+      const p = await getDoc(doc(db, "profiles", u.uid));
+      if (!p.exists() || p.data().role !== "manager") {
+        await signOut(auth);
+        throw new Error(p.exists() ? "هذا الحساب ليس مدير. استخدم تطبيق المندوب." : "هذا الحساب غير مسجّل كمدير. راجع خطوة إنشاء حساب المدير في README.");
+      }
+      state.uid = u.uid; state.me = { email: u.email, name: p.data().name || "المدير" };
+      start(); onUser(state.me);
+    } catch (e) { stop(); onError(e); }
+  });
+}
+
+/* ---------- الاستماع للبيانات ---------- */
+function start() {
+  stop();
+  const today = dayKeyOf(); state.cacheFrom = addDays(today, -62);
+  const mark = k => { state.ready[k] = true; notify(); };
+  const err = e => console.error(e);
+  const opt = { includeMetadataChanges: false };
+  state.unsubs.push(onSnapshot(collection(db, "users"), s => { state.reps = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("reps"); }, err));
+  state.unsubs.push(onSnapshot(collection(db, "doctors"), s => { state.doctors = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("doctors"); }, err));
+  state.unsubs.push(onSnapshot(query(collection(db, "plans"), where("weekStart", ">=", addDays(today, -70))), s => { state.plans = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("plans"); }, err));
+  state.unsubs.push(onSnapshot(query(collection(db, "visits"), where("dayKey", ">=", state.cacheFrom)), s => {
+    state.visits = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || "")); mark("visits");
+  }, err));
+}
+function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.ready = {}; state.reps = new Map(); state.doctors = new Map(); state.plans = new Map(); state.visits = []; }
+
+// زيارات فترة أقدم من الكاش
+export async function visitsRange(from, to) {
+  if (from >= state.cacheFrom) return state.visits.filter(v => v.dayKey >= from && v.dayKey <= to);
+  const s = await getDocs(query(collection(db, "visits"), where("dayKey", ">=", from), where("dayKey", "<=", to)));
+  return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
+}
+export async function plansRange(from, to) {
+  const s = await getDocs(query(collection(db, "plans"), where("weekStart", ">=", addDays(from, -6)), where("weekStart", "<=", to)));
+  return new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }]));
+}
+
+export function log(action, details = {}) {
+  if (!state.uid) return;
+  setDoc(doc(collection(db, "logs")), { uid: state.uid, name: state.me?.name || "", action, details, serverTime: serverTimestamp() }).catch(() => {});
+}
+
+/* ---------- حسابات المناديب (بدون تسجيل خروج المدير) ---------- */
+async function createAuthUser(email, pin) {
+  const sec = initializeApp(firebaseConfig, "sec-" + Date.now());
+  try {
+    const a = getAuth(sec);
+    const cred = await createUserWithEmailAndPassword(a, email, pin);
+    await signOut(a);
+    return cred.user.uid;
+  } finally { deleteApp(sec).catch(() => {}); }
+}
+const pinOk = p => new RegExp(`^\\d{${PIN_LENGTH}}$`).test(p);
+
+export async function createRep(f) {
+  const code = normCode(f.code), name = f.name.trim();
+  if (!name || !code) throw new Error("الاسم والكود مطلوبان");
+  if (!pinOk(f.pin)) throw new Error(`الرقم السري المبدئي يجب أن يكون ${PIN_LENGTH} أرقام`);
+  if ((await getDoc(doc(db, "loginIndex", code))).exists()) throw new Error("كود المندوب مستخدم بالفعل");
+  const uid = await createAuthUser(repEmail(code), f.pin);
+  const b = writeBatch(db);
+  b.set(doc(db, "users", uid), { name, code, phone: f.phone.trim(), area: f.area.trim(), email: (f.email || "").trim(), status: "active", authUid: uid, createdAt: serverTimestamp() });
+  b.set(doc(db, "profiles", uid), { role: "rep", repId: uid });
+  b.set(doc(db, "loginIndex", code), { email: repEmail(code), repId: uid });
+  await b.commit(); log("create_rep", { repId: uid, code });
+  return uid;
+}
+export async function updateRep(id, f) {
+  await updateDoc(doc(db, "users", id), { name: f.name.trim(), phone: f.phone.trim(), area: f.area.trim(), email: (f.email || "").trim() });
+  log("update_rep", { repId: id });
+}
+export async function setRepStatus(id, status) { await updateDoc(doc(db, "users", id), { status }); log("rep_status", { repId: id, status }); }
+// إعادة تعيين PIN: حساب دخول جديد لنفس المندوب، ويُلغى الحساب القديم
+export async function resetPin(rep, pin) {
+  if (!pinOk(pin)) throw new Error(`الرقم السري يجب أن يكون ${PIN_LENGTH} أرقام`);
+  const email = repEmail(rep.code, Date.now().toString(36));
+  const uid = await createAuthUser(email, pin);
+  const b = writeBatch(db);
+  b.set(doc(db, "profiles", uid), { role: "rep", repId: rep.id });
+  if (rep.authUid && rep.authUid !== uid) b.delete(doc(db, "profiles", rep.authUid));
+  b.set(doc(db, "loginIndex", rep.code), { email, repId: rep.id });
+  b.update(doc(db, "users", rep.id), { authUid: uid, pinResetAt: serverTimestamp() });
+  await b.commit(); log("reset_pin", { repId: rep.id });
+}
+
+/* ---------- الأطباء ---------- */
+export async function saveDoctor(f, existingId) {
+  const name = f.name.trim(), area = f.area.trim();
+  if (!name || !area) throw new Error("اسم الطبيب والمنطقة مطلوبان");
+  const key = doctorId(name, area);
+  if ([...state.doctors.values()].some(d => d.id !== existingId && (d.key || d.id) === key)) throw new Error("الطبيب موجود بالفعل في نفس المنطقة");
+  const rep = f.repId ? state.reps.get(f.repId) : null;
+  const base = { name, area, key, specialty: f.specialty.trim(), address: f.address.trim(), phone: f.phone.trim(), repId: f.repId || null, repName: rep?.name || "" };
+  if (existingId) { await updateDoc(doc(db, "doctors", existingId), base); log("edit_doctor", { doctorId: existingId }); return existingId; }
+  await setDoc(doc(db, "doctors", key), { ...base, source: "المدير", refLocation: null, createdAt: serverTimestamp() });
+  log("add_doctor", { doctorId: key }); return key;
+}
+export async function deleteDoctor(id) { await deleteDoc(doc(db, "doctors", id)); log("delete_doctor", { doctorId: id }); }
+export async function resetRefLocation(id) { await updateDoc(doc(db, "doctors", id), { refLocation: null, refSetAt: null, refVisitId: null }); log("reset_ref", { doctorId: id }); }
+export async function importDoctors(items, defaultRepId, onProgress = () => {}) {
+  const byCode = new Map([...state.reps.values()].map(r => [r.code, r]));
+  const ok = items.filter(i => i.state === "ok");
+  let n = 0;
+  for (const part of chunk(ok, 400)) {
+    const b = writeBatch(db);
+    part.forEach(i => {
+      const rep = (i.repCode && byCode.get(i.repCode)) || (defaultRepId ? state.reps.get(defaultRepId) : null);
+      b.set(doc(db, "doctors", i.id), {
+        name: i.name, area: i.area, key: i.id, specialty: i.specialty, address: i.address, phone: i.phone,
+        repId: rep?.id || null, repName: rep?.name || "", source: "استيراد Excel",
+        refLocation: i.lat != null ? { lat: i.lat, lng: i.lng, accuracy: 0 } : null, createdAt: serverTimestamp()
+      });
+    });
+    await b.commit(); n += part.length; onProgress(n, ok.length);
+  }
+  log("import_doctors", { count: n }); return n;
+}
+
+/* ---------- الخطط ---------- */
+export async function reopenPlan(id) { await updateDoc(doc(db, "plans", id), { status: "draft", reopenedAt: serverTimestamp(), reopenedBy: state.uid }); log("reopen_plan", { planId: id }); }
+
+/* ---------- بيانات تجريبية ---------- */
+export async function seedDemo(onStep = () => {}) {
+  const demoReps = [
+    { name: "أحمد سمير (تجريبي)", code: "demo1", phone: "01000000001", area: "الغردقة", pin: "123456" },
+    { name: "منى عادل (تجريبي)", code: "demo2", phone: "01000000002", area: "القاهرة", pin: "123456" }
+  ];
+  const sites = {
+    demo1: { area: "الغردقة", lat: 27.2579, lng: 33.8116, docs: [["د. محمود فؤاد", "باطنة"], ["د. سارة حلمي", "أطفال"], ["د. كريم نبيل", "قلب"], ["د. هالة رشدي", "نساء وتوليد"], ["د. وائل عزت", "عظام"], ["د. ياسمين عادل", "جلدية"]] },
+    demo2: { area: "القاهرة", lat: 30.0444, lng: 31.2357, docs: [["د. طارق منصور", "مسالك"], ["د. نهى إبراهيم", "أنف وأذن"], ["د. عمرو سعيد", "باطنة"], ["د. لمياء فتحي", "أطفال"], ["د. حسام الدين", "سكر وغدد"], ["د. رانيا مجدي", "عيون"]] }
+  };
+  const today = dayKeyOf();
+  for (const r of demoReps) {
+    onStep(`إنشاء المندوب ${r.name}`);
+    let repId = [...state.reps.values()].find(x => x.code === r.code)?.id;
+    if (!repId) repId = await createRep({ ...r, email: "" });
+    const site = sites[r.code], rep = { id: repId, name: r.name, code: r.code };
+    const b = writeBatch(db);
+    site.docs.forEach(([name, spec], i) => {
+      const id = doctorId(name, site.area);
+      b.set(doc(db, "doctors", id), {
+        name, area: site.area, key: id, specialty: spec, address: `شارع ${i + 1}، ${site.area}`, phone: "0100000" + (1000 + i),
+        repId, repName: r.name, source: "بيانات تجريبية", createdAt: serverTimestamp(),
+        refLocation: i < 4 ? { lat: site.lat + i * 0.002, lng: site.lng + i * 0.002, accuracy: 15 } : null
+      });
+    });
+    await b.commit();
+    // الخطة والزيارات تُنشأ بحساب المندوب نفسه (القواعد تمنع المدير من إنشاء زيارات)
+    onStep(`إنشاء خطة وزيارات ${r.name}`);
+    const sec = initializeApp(firebaseConfig, "seed-" + r.code + Date.now());
+    try {
+      const sa = getAuth(sec);
+      const idx = await getDoc(doc(db, "loginIndex", r.code));
+      await signInWithEmailAndPassword(sa, idx.data().email, r.pin).catch(() => { throw new Error(`تعذر الدخول بالمندوب ${r.code}. الرقم السري التجريبي 123456 (إن غيّرته لن يعمل التوليد)`); });
+      const sdb = (await import("./shared-fb.js")).getFirestore(sec);
+      const { weekStartOf } = await import("./shared-utils.js");
+      const ws = weekStartOf(today), docsArr = site.docs.map(([n, s]) => ({ id: doctorId(n, site.area), n, s }));
+      const days = { sat: [], sun: [], mon: [], tue: [], wed: [], thu: [] }, keys = Object.keys(days);
+      docsArr.forEach((d, i) => days[keys[i % 6]].push({ doctorId: d.id, doctorName: d.n, area: site.area, specialty: d.s }));
+      await setDoc(doc(sdb, "plans", `${repId}_${ws}`), { repId, repName: r.name, repCode: r.code, weekStart: ws, days, status: "submitted", updatedAt: serverTimestamp(), submittedAt: serverTimestamp() });
+      const wb = writeBatch(sdb);
+      docsArr.forEach((d, i) => {
+        const dayKey = addDays(ws, i % 6);
+        if (dayKey > today || i > 3) return; // زيارات الأيام السابقة فقط، وبعضها يبقى متأخرًا
+        const off = i === 2 ? 0.01 : 0.0001 * i; // زيارة واحدة غير مطابقة
+        const lat = site.lat + i * 0.002 + off, lng = site.lng + i * 0.002;
+        const dist = Math.round(Math.abs(off) * 111000);
+        wb.set(doc(collection(sdb, "visits")), {
+          repId, repName: r.name, repCode: r.code, doctorId: d.id, doctorName: d.n, specialty: d.s, area: site.area, address: "",
+          dayKey, planDate: dayKey, kind: "planned", products: ["منتج أ", "منتج ب"], samples: ["عينة × 3"], notes: "زيارة تجريبية - تم عرض المنتجات وتسليم العينات",
+          lat, lng, accuracy: 12 + i, attempts: 1, refDistance: dist, locationStatus: dist <= 150 ? "matched" : "mismatch", radius: 150,
+          deviceTime: new Date(dayKey + "T1" + i + ":15:00").toISOString(), serverTime: serverTimestamp()
+        });
+      });
+      await wb.commit(); await signOut(sa);
+    } finally { deleteApp(sec).catch(() => {}); }
+  }
+  log("seed_demo", {});
+}
+
+export async function recentLogs(n = 60) {
+  const { orderBy, limit } = await import("./shared-fb.js");
+  const s = await getDocs(query(collection(db, "logs"), orderBy("serverTime", "desc"), limit(n)));
+  return s.docs.map(d => ({ id: d.id, ...d.data() }));
+}

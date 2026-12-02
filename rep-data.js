@@ -1,0 +1,168 @@
+import { auth, db } from "./shared-firebase-config.js";
+import {
+  collection, doc, getDoc, setDoc, query, where, onSnapshot, writeBatch, serverTimestamp, deleteDoc, updateDoc,
+  signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword, reauthenticateWithCredential, EmailAuthProvider
+} from "./shared-fb.js";
+import { normCode, doctorId, evalLocation, dayKeyOf, isoNow, planItems } from "./shared-utils.js";
+import { MATCH_RADIUS_M } from "./shared-constants.js";
+
+export const state = { uid: null, repId: null, rep: null, doctors: new Map(), plans: new Map(), visits: [], listeners: [], ready: { d: false, p: false, v: false } };
+const subs = new Set();
+export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+function notify() { subs.forEach(f => f()); }
+
+/* ---------- الدخول ---------- */
+export async function login(code, pin) {
+  const c = normCode(code);
+  if (!c) throw new Error("أدخل كود المندوب");
+  const idx = await getDoc(doc(db, "loginIndex", c)).catch(() => null);
+  if (!idx || !idx.exists()) throw new Error("كود المندوب غير صحيح");
+  await signInWithEmailAndPassword(auth, idx.data().email, pin);
+}
+export function logout() { stopListeners(); return signOut(auth); }
+export function authErrorText(e) {
+  const c = e.code || "";
+  if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found")) return "كود المندوب أو الرقم السري غير صحيح";
+  if (c.includes("too-many-requests")) return "محاولات كثيرة خاطئة. انتظر قليلًا ثم أعد المحاولة";
+  if (c.includes("network")) return "لا يوجد اتصال بالإنترنت. الدخول الأول يحتاج إنترنت";
+  if (c.includes("permission-denied")) return "ليس لديك صلاحية. تواصل مع المدير";
+  return e.message || "حدث خطأ غير متوقع";
+}
+export async function changePin(oldPin, newPin) {
+  const u = auth.currentUser;
+  await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, oldPin));
+  await updatePassword(u, newPin);
+  addLog("change_pin", {});
+}
+
+// يتحقق من الدور والحالة ثم يبدأ الاستماع للبيانات
+export function watchAuth(onUser, onNone, onError) {
+  return onAuthStateChanged(auth, async u => {
+    if (!u) { stopListeners(); return onNone(); }
+    try {
+      const p = await getDoc(doc(db, "profiles", u.uid));
+      if (!p.exists()) throw new Error("هذا الحساب غير مفعّل. تواصل مع المدير.");
+      if (p.data().role !== "rep") { await signOut(auth); throw new Error("هذا حساب مدير. استخدم لوحة التحكم."); }
+      const r = await getDoc(doc(db, "users", p.data().repId));
+      if (!r.exists()) throw new Error("بيانات المندوب غير موجودة.");
+      if (r.data().status !== "active") { await signOut(auth); throw new Error("حسابك موقوف. تواصل مع المدير."); }
+      state.uid = u.uid; state.repId = p.data().repId; state.rep = { id: r.id, ...r.data() };
+      startListeners(); onUser(state.rep);
+    } catch (e) { stopListeners(); onError(e); }
+  });
+}
+
+function startListeners() {
+  stopListeners();
+  const rid = state.repId, opt = { includeMetadataChanges: true };
+  const fail = e => console.error(e);
+  state.listeners.push(onSnapshot(query(collection(db, "doctors"), where("repId", "==", rid)), opt, s => {
+    state.doctors = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); state.ready.d = true; notify();
+  }, fail));
+  state.listeners.push(onSnapshot(query(collection(db, "plans"), where("repId", "==", rid)), opt, s => {
+    state.plans = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data(), _pending: d.metadata.hasPendingWrites }])); state.ready.p = true; notify();
+  }, fail));
+  state.listeners.push(onSnapshot(query(collection(db, "visits"), where("repId", "==", rid)), opt, s => {
+    state.visits = s.docs.map(d => ({ id: d.id, ...d.data(), _pending: d.metadata.hasPendingWrites }))
+      .sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
+    state.ready.v = true; notify();
+  }, fail));
+}
+function stopListeners() {
+  state.listeners.forEach(u => u()); state.listeners = [];
+  state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.ready = { d: false, p: false, v: false };
+}
+
+export function addLog(action, details) {
+  if (!state.uid) return;
+  setDoc(doc(collection(db, "logs")), { uid: state.uid, repId: state.repId, name: state.rep?.name || "", action, details, serverTime: serverTimestamp() }).catch(() => {});
+}
+
+/* ---------- الأطباء ---------- */
+export async function saveDoctor(form, existingId) {
+  const name = form.name.trim(), area = form.area.trim();
+  if (!name || !area) throw new Error("اسم الطبيب والمنطقة مطلوبان");
+  const key = doctorId(name, area);
+  const clash = [...state.doctors.values()].some(d => d.id !== existingId && (d.key || d.id) === key);
+  if (clash) throw new Error("هذا الطبيب مسجل بالفعل في نفس المنطقة");
+  const base = { name, area, specialty: form.specialty.trim(), address: form.address.trim(), phone: form.phone.trim(), key };
+  if (existingId) { // نُبقي المعرّف ثابتًا حتى لا تنقطع الخطط والسجلات
+    await updateDoc(doc(db, "doctors", existingId), base);
+    addLog("edit_doctor", { doctorId: existingId });
+    return existingId;
+  }
+  let ex = null;
+  try { ex = await getDoc(doc(db, "doctors", key)); } catch (e) { throw new Error("هذا الطبيب مسجل بالفعل في نفس المنطقة"); }
+  if (ex && ex.exists()) throw new Error("هذا الطبيب مسجل بالفعل في نفس المنطقة");
+  await setDoc(doc(db, "doctors", key), { ...base, repId: state.repId, repName: state.rep.name, source: "المندوب", refLocation: null, createdAt: serverTimestamp() });
+  addLog("add_doctor", { doctorId: key });
+  return key;
+}
+export async function removeDoctor(id) { await deleteDoc(doc(db, "doctors", id)); addLog("delete_doctor", { doctorId: id }); }
+
+/* ---------- الخطط ---------- */
+export function planId(weekStart) { return `${state.repId}_${weekStart}`; }
+export function getPlan(weekStart) { return state.plans.get(planId(weekStart)) || null; }
+export async function savePlan(weekStart, days, submit) {
+  const id = planId(weekStart), old = state.plans.get(id);
+  if (old && old.status !== "draft") throw new Error("الخطة معتمدة ولا يمكن تعديلها. اطلب من المدير إعادة فتحها.");
+  const clean = {};
+  Object.entries(days).forEach(([k, arr]) => clean[k] = arr.map(x => ({ doctorId: x.doctorId, doctorName: x.doctorName, area: x.area || "", specialty: x.specialty || "" })));
+  const data = {
+    repId: state.repId, repName: state.rep.name, repCode: state.rep.code, weekStart, days: clean,
+    status: submit ? "submitted" : "draft", updatedAt: serverTimestamp(), submittedAt: submit ? serverTimestamp() : null
+  };
+  const p = setDoc(doc(db, "plans", id), data);
+  await raceOffline(p);
+  addLog(submit ? "submit_plan" : "save_draft", { weekStart });
+}
+
+// يتجاهل الانتظار الطويل عند انقطاع الإنترنت (الكتابة محفوظة محليًا وتُزامَن لاحقًا)
+function raceOffline(p, ms = 4000) {
+  return Promise.race([p, new Promise(r => setTimeout(() => r("queued"), ms))]);
+}
+
+/* ---------- الزيارات ---------- */
+export function visitedSet() {
+  const s = new Set();
+  state.visits.forEach(v => { if (v.planDate) s.add(v.planDate + "|" + v.doctorId); });
+  return s;
+}
+// عناصر الخطط المعتمدة الفائتة ولم تُنفذ (آخر 5 أسابيع)
+export function overdueItems(today = dayKeyOf()) {
+  const done = visitedSet(), out = [];
+  state.plans.forEach(pl => { if (pl.status === "submitted") planItems(pl).forEach(it => { if (it.dayKey < today && !done.has(it.dayKey + "|" + it.doctorId)) out.push(it); }); });
+  return out.sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+}
+export function todayItems(today = dayKeyOf()) {
+  const out = [];
+  state.plans.forEach(pl => { if (pl.status === "submitted") planItems(pl).forEach(it => { if (it.dayKey === today) out.push(it); }); });
+  return out.sort((a, b) => a.order - b.order);
+}
+
+// يحفظ الزيارة. kind: planned | late | unplanned
+export async function saveVisit({ doctor, kind, planDate, products, samples, notes, pos }) {
+  const ref = doctor.refLocation && typeof doctor.refLocation.lat === "number" ? doctor.refLocation : null;
+  const ev = evalLocation(pos, ref, MATCH_RADIUS_M);
+  const vref = doc(collection(db, "visits"));
+  const now = new Date();
+  const data = {
+    repId: state.repId, repName: state.rep.name, repCode: state.rep.code,
+    doctorId: doctor.id, doctorName: doctor.name, specialty: doctor.specialty || "", area: doctor.area, address: doctor.address || "",
+    dayKey: dayKeyOf(now), planDate: planDate || null, kind,
+    products, samples, notes: notes.trim(),
+    lat: pos.lat, lng: pos.lng, accuracy: Math.round(pos.accuracy), attempts: pos.attempts || 1,
+    refDistance: ev.distance, locationStatus: ev.status, radius: MATCH_RADIUS_M,
+    deviceTime: now.toISOString(), serverTime: serverTimestamp()
+  };
+  const batch = writeBatch(db);
+  batch.set(vref, data);
+  if (ev.status === "reference") {
+    batch.update(doc(db, "doctors", doctor.id), { refLocation: { lat: pos.lat, lng: pos.lng, accuracy: Math.round(pos.accuracy) }, refSetAt: serverTimestamp(), refVisitId: vref.id });
+  }
+  const p = batch.commit();
+  p.catch(e => { window.dispatchEvent(new CustomEvent("pt-error", { detail: "تعذر حفظ الزيارة: " + authErrorText(e) })); });
+  const r = await raceOffline(p, 3500);
+  addLog("visit", { visitId: vref.id, doctorId: doctor.id, locationStatus: ev.status });
+  return { id: vref.id, locationStatus: ev.status, distance: ev.distance, queued: r === "queued" };
+}

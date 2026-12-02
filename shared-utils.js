@@ -1,0 +1,136 @@
+import { DAYS, LOGIN_DOMAIN } from "./shared-constants.js";
+
+/* ---------- نصوص ---------- */
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩", FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+export function latinDigits(s) {
+  return String(s ?? "").replace(/[٠-٩۰-۹]/g, ch => {
+    const i = AR_DIGITS.indexOf(ch); return String(i >= 0 ? i : FA_DIGITS.indexOf(ch));
+  });
+}
+export function normText(s) {
+  return latinDigits(s).toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+    .replace(/^(د\.?|dr\.?|دكتور|الدكتور)\s+/i, "")
+    .replace(/\s+/g, " ").trim();
+}
+export function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+export function normPhone(s) { return latinDigits(s).replace(/[^\d+]/g, ""); }
+export function normCode(s) { return latinDigits(s).toLowerCase().replace(/[^a-z0-9_-]/g, ""); }
+export function repEmail(code, suffix = "") {
+  return `${normCode(code)}${suffix ? "." + suffix : ""}@${LOGIN_DOMAIN}`;
+}
+
+/* ---------- معرّف الطبيب (يمنع التكرار في نفس المنطقة) ---------- */
+function cyrb53(str, seed = 0) {
+  let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+}
+export function doctorId(name, area) { return "d_" + cyrb53(normText(name) + "|" + normText(area)); }
+
+/* ---------- المسافة (Haversine) ---------- */
+export function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371000, rad = x => x * Math.PI / 180;
+  const dLat = rad(lat2 - lat1), dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+// يرجع { status, distance } — status: reference | matched | mismatch
+export function evalLocation(pos, ref, radius) {
+  if (!ref || typeof ref.lat !== "number" || typeof ref.lng !== "number") return { status: "reference", distance: null };
+  const d = haversine(pos.lat, pos.lng, ref.lat, ref.lng);
+  return { status: d <= radius ? "matched" : "mismatch", distance: Math.round(d) };
+}
+
+/* ---------- التواريخ (السبت أول الأسبوع) ---------- */
+const p2 = n => String(n).padStart(2, "0");
+export function dayKeyOf(d = new Date()) { return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }
+export function parseDayKey(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 12); }
+export function addDays(k, n) { const d = parseDayKey(k); d.setDate(d.getDate() + n); return dayKeyOf(d); }
+export function weekStartOf(k = dayKeyOf()) {
+  const d = parseDayKey(k); return addDays(k, -((d.getDay() + 1) % 7)); // السبت=6 → 0
+}
+export function dayIndexInWeek(k) { return (parseDayKey(k).getDay() + 1) % 7; } // 0..6 (6=الجمعة)
+export function planDayKey(weekStart, i) { return addDays(weekStart, i); }
+const AR = "ar-EG-u-nu-latn";
+export function fmtDate(k) { return parseDayKey(k).toLocaleDateString(AR, { weekday: "long", day: "numeric", month: "long" }); }
+export function fmtShortDate(k) { return parseDayKey(k).toLocaleDateString(AR, { day: "numeric", month: "short" }); }
+export function fmtTime(ts) {
+  const d = toDate(ts); return d ? d.toLocaleTimeString(AR, { hour: "2-digit", minute: "2-digit" }) : "—";
+}
+export function toDate(ts) {
+  if (!ts) return null; if (ts.toDate) return ts.toDate(); const d = new Date(ts); return isNaN(d) ? null : d;
+}
+export function fmtDist(m) { return m == null ? "—" : m >= 1000 ? (m / 1000).toFixed(1) + " كم" : Math.round(m) + " م"; }
+export function pct(a, b) { return b > 0 ? Math.round(a * 100 / b) : 0; }
+export function chunk(arr, n) { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; }
+export function mapsLink(lat, lng) { return `https://www.google.com/maps?q=${lat},${lng}`; }
+export function isoNow() { return new Date().toISOString(); }
+
+/* ---------- الخطط ---------- */
+// يحوّل خطة إلى عناصر مسطّحة: [{dayKey, doctorId, doctorName, area, specialty, order}]
+export function planItems(plan) {
+  if (!plan || !plan.days) return [];
+  const out = [];
+  DAYS.forEach((d, i) => {
+    (plan.days[d.key] || []).forEach((it, order) => out.push({ ...it, dayKey: planDayKey(plan.weekStart, i), order, planId: plan.id }));
+  });
+  return out;
+}
+export function visitKeyFor(item) { return item.dayKey + "|" + item.doctorId; }
+
+/* ---------- استيراد Excel ---------- */
+const COLS = {
+  name: ["اسم الطبيب", "الاسم", "الطبيب", "اسم الدكتور", "الدكتور", "name", "doctor", "doctor name", "dr name", "dr"],
+  specialty: ["التخصص", "تخصص", "specialty", "speciality", "specialization"],
+  area: ["المنطقة", "منطقة", "المدينة", "area", "region", "city", "district"],
+  address: ["العنوان", "عنوان", "address", "location"],
+  phone: ["رقم الهاتف", "الهاتف", "التليفون", "تليفون", "الموبايل", "موبايل", "رقم الموبايل", "phone", "mobile", "tel", "phone number"],
+  repCode: ["كود المندوب", "المندوب", "كود", "rep", "rep code", "rep_code", "repcode", "medical rep"],
+  lat: ["خط العرض", "lat", "latitude"],
+  lng: ["خط الطول", "lng", "lon", "long", "longitude"]
+};
+export function mapColumns(headers) {
+  const map = {}, norm = headers.map(h => normText(h));
+  for (const [field, names] of Object.entries(COLS)) {
+    const set = names.map(normText);
+    const idx = norm.findIndex(h => set.includes(h));
+    if (idx >= 0) map[field] = idx;
+  }
+  return map;
+}
+// rows: مصفوفة صفوف (الصف الأول عناوين). existingIds: Set. يرجع صفوفًا مع الحالة
+export function parseDoctorRows(rows, existingIds = new Set()) {
+  if (!rows.length) return { map: {}, items: [], error: "الملف فارغ" };
+  const map = mapColumns(rows[0].map(String));
+  if (map.name === undefined) return { map, items: [], error: "لم أجد عمود اسم الطبيب. استخدم النموذج الجاهز." };
+  const seen = new Set(), items = [];
+  rows.slice(1).forEach((r, i) => {
+    if (!r || r.every(c => String(c ?? "").trim() === "")) return;
+    const g = f => map[f] === undefined ? "" : String(r[map[f]] ?? "").trim();
+    const it = {
+      line: i + 2, name: g("name"), specialty: g("specialty"), area: g("area"), address: g("address"),
+      phone: normPhone(g("phone")), repCode: normCode(g("repCode")), lat: null, lng: null
+    };
+    const la = parseFloat(latinDigits(g("lat"))), ln = parseFloat(latinDigits(g("lng")));
+    if (isFinite(la) && isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180) { it.lat = la; it.lng = ln; }
+    if (!it.name || !it.area) { it.state = "incomplete"; it.reason = !it.name ? "الاسم ناقص" : "المنطقة ناقصة"; }
+    else {
+      it.id = doctorId(it.name, it.area);
+      if (seen.has(it.id)) { it.state = "dupfile"; it.reason = "مكرر داخل الملف"; }
+      else if (existingIds.has(it.id)) { it.state = "dupdb"; it.reason = "موجود مسبقًا"; seen.add(it.id); }
+      else { it.state = "ok"; seen.add(it.id); }
+    }
+    items.push(it);
+  });
+  return { map, items, error: null };
+}
+export const DOCTOR_TEMPLATE_HEADERS = ["اسم الطبيب", "التخصص", "المنطقة", "العنوان", "رقم الهاتف", "كود المندوب", "خط العرض", "خط الطول"];

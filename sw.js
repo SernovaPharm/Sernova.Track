@@ -1,0 +1,30 @@
+// Service Worker: يخزن الواجهة ليعمل التطبيق دون إنترنت. بيانات Firestore تُخزَّن بواسطة Firestore نفسه.
+const VERSION = "pt-rep-v1";
+const SHELL = [
+  "./rep.html", "./rep.html", "./rep.webmanifest", "./rep.css",
+  "./rep-app.js", "./rep-data.js", "./rep-gps.js", "./rep-ui.js", "./rep-views.js",
+  "./shared-firebase-config.js", "./shared-fb.js", "./shared-constants.js", "./shared-utils.js",
+  "./icon-192.png", "./icon-512.png"
+];
+const CDN_HOSTS = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com", "www.gstatic.com"];
+
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(VERSION).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", e => {
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  const sameOrigin = url.origin === location.origin;
+  if (!sameOrigin && !CDN_HOSTS.includes(url.hostname)) return; // Firestore/Auth لا تمر عبر الكاش
+  if (sameOrigin) {
+    // الشبكة أولًا ثم الكاش (لتصل التحديثات بسرعة)
+    e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(VERSION).then(ch => ch.put(req, c)); return r; })
+      .catch(() => caches.match(req).then(m => m || caches.match("./rep.html"))));
+  } else {
+    e.respondWith(caches.match(req).then(m => m || fetch(req).then(r => { const c = r.clone(); caches.open(VERSION).then(ch => ch.put(req, c)); return r; })));
+  }
+});

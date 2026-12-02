@@ -1,0 +1,275 @@
+import { state, subscribe, getPlan, savePlan, saveDoctor, removeDoctor, saveVisit, overdueItems, todayItems, visitedSet, changePin, logout, authErrorText } from "./rep-data.js";
+import { getValidPosition } from "./rep-gps.js";
+import { $, $$, toast, openSheet, confirmBox, skeleton, empty, locBadge, chipInput } from "./rep-ui.js";
+import { esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek } from "./shared-utils.js";
+import { DAYS, VISIT_KIND, MATCH_RADIUS_M, PIN_LENGTH } from "./shared-constants.js";
+
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
+
+/* ===================== اليوم ===================== */
+export function viewToday(el) {
+  const today = dayKeyOf();
+  if (!state.ready.p || !state.ready.v || !state.ready.d) { el.innerHTML = skeleton(5); return; }
+  const items = todayItems(today), done = visitedSet(), late = overdueItems(today);
+  const doneToday = items.filter(i => done.has(i.dayKey + "|" + i.doctorId)).length;
+  const unplannedToday = state.visits.filter(v => v.dayKey === today && v.kind === "unplanned");
+  const lateToday = state.visits.filter(v => v.dayKey === today && v.kind === "late");
+  const totalDone = doneToday + unplannedToday.length + lateToday.length;
+  const p = pct(doneToday, items.length);
+  const wk = weekStartOf(today), cur = getPlan(wk);
+  const planNote = !cur ? "لا توجد خطة لهذا الأسبوع بعد." : cur.status === "draft" ? "خطة هذا الأسبوع مسودة ولم تُعتمد بعد." : "";
+  el.innerHTML = `
+    <div class="pcard">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div><div class="fw-bold" style="color:var(--navy)">${esc(fmtDate(today))}</div><small class="text-secondary">${esc(state.rep.name)}</small></div>
+        <span class="badge-soft b-navy">${p}% إنجاز</span>
+      </div>
+      <div class="progress mb-3"><div class="progress-bar" style="width:${p}%"></div></div>
+      <div class="stat">
+        <div><b>${items.length}</b><span>مخططة</span></div>
+        <div><b>${doneToday}</b><span>منفذة</span></div>
+        <div><b>${late.length}</b><span>متأخرة</span></div>
+      </div>
+      ${planNote ? `<div class="warn-dup mt-3 d-block text-center p-2">${planNote} <a href="#plan" class="fw-bold">فتح التخطيط</a></div>` : ""}
+    </div>
+    <button class="btn btn-gold w-100 mb-3" id="btn-unplanned"><i class="bi bi-plus-circle ms-1"></i> تسجيل زيارة غير مخططة</button>
+    ${late.length ? `<div class="pcard late-box"><h6><i class="bi bi-exclamation-octagon text-danger ms-1"></i>زيارات متأخرة (${late.length})</h6>
+      ${late.map(it => itemRow(it, false, true)).join("")}</div>` : ""}
+    <div class="pcard"><h6>زيارات اليوم</h6>
+      ${items.length ? items.map(it => itemRow(it, done.has(it.dayKey + "|" + it.doctorId))).join("") : empty("bi-calendar2-x", "لا توجد زيارات مخططة اليوم")}
+    </div>
+    ${(unplannedToday.length + lateToday.length) ? `<div class="pcard"><h6>زيارات أخرى سجلتها اليوم (${unplannedToday.length + lateToday.length})</h6>
+      ${[...unplannedToday, ...lateToday].map(v => `<div class="vitem done"><div class="av"><i class="bi bi-check2-circle"></i></div><div class="t"><b>${esc(v.doctorName)}</b><small>${esc(v.area)} · ${VISIT_KIND[v.kind]} · ${fmtTime(v.deviceTime)}</small></div>${locBadge(v)}</div>`).join("")}</div>` : ""}`;
+  $("#btn-unplanned", el).onclick = () => pickDoctorSheet(d => openVisitSheet(d, "unplanned", null));
+  el.onclick = e => {
+    const b = e.target.closest("[data-visit]"); if (!b) return;
+    const doc = state.doctors.get(b.dataset.doc);
+    if (!doc) return toast("الطبيب غير موجود في قائمتك", "err");
+    openVisitSheet(doc, b.dataset.kind, b.dataset.date);
+  };
+}
+function itemRow(it, isDone, late) {
+  const v = state.visits.find(x => x.planDate === it.dayKey && x.doctorId === it.doctorId);
+  return `<button class="vitem ${isDone ? "done" : ""}" ${isDone ? "" : `data-visit="1" data-doc="${esc(it.doctorId)}" data-date="${it.dayKey}" data-kind="${late ? "late" : "planned"}"`}>
+    <div class="av"><i class="bi ${isDone ? "bi-check2-circle" : "bi-person-badge"}"></i></div>
+    <div class="t"><b>${esc(it.doctorName)}</b><small>${esc(it.specialty || "")} ${it.specialty ? "·" : ""} ${esc(it.area || "")}${late ? " · " + esc(fmtShortDate(it.dayKey)) : ""}</small></div>
+    ${isDone && v ? locBadge(v) : `<span class="badge-soft ${late ? "b-danger" : "b-secondary"}">${late ? "متأخرة" : "لم تتم"}</span>`}</button>`;
+}
+
+/* ============ اختيار طبيب (للزيارة غير المخططة / الخطة) ============ */
+function pickDoctorSheet(onPick, { title = "اختر الطبيب", exclude = new Set(), marks = {} } = {}) {
+  const areas = [...new Set([...state.doctors.values()].map(d => d.area))].sort();
+  openSheet(`<h5 class="fw-bold mb-3" style="color:var(--navy)">${title}</h5>
+    <div class="row g-2 mb-2"><div class="col-8"><input id="pk-q" class="form-control" placeholder="بحث بالاسم..."></div>
+    <div class="col-4"><select id="pk-a" class="form-select"><option value="">كل المناطق</option>${areas.map(a => `<option>${esc(a)}</option>`).join("")}</select></div></div>
+    <div id="pk-list"></div>`, (sh, close) => {
+    const draw = () => {
+      const q = normText($("#pk-q", sh).value), a = $("#pk-a", sh).value;
+      const list = [...state.doctors.values()].filter(d => (!a || d.area === a) && (!q || normText(d.name).includes(q)) && !exclude.has(d.id))
+        .sort((x, y) => x.name.localeCompare(y.name, "ar")).slice(0, 80);
+      $("#pk-list", sh).innerHTML = list.length ? list.map(d => `<button class="vitem" data-id="${esc(d.id)}"><div class="av"><i class="bi bi-person"></i></div>
+        <div class="t"><b>${esc(d.name)}</b><small>${esc(d.specialty || "")} ${d.specialty ? "·" : ""} ${esc(d.area)}</small></div>${marks[d.id] ? `<span class="warn-dup">${marks[d.id]}</span>` : ""}</button>`).join("")
+        : empty("bi-search", state.doctors.size ? "لا نتائج" : "أضف أطباء من تبويب الأطباء أولًا");
+    };
+    sh.addEventListener("input", draw); draw();
+    $("#pk-list", sh).addEventListener("click", e => {
+      const b = e.target.closest("[data-id]"); if (!b) return;
+      close(); onPick(state.doctors.get(b.dataset.id));
+    });
+  });
+}
+
+/* ===================== تسجيل زيارة ===================== */
+function openVisitSheet(doctor, kind, planDate) {
+  openSheet(`
+    <div class="d-flex align-items-center gap-3 mb-3"><div class="av vitem" style="width:48px;height:48px;padding:0;justify-content:center;border:0"><i class="bi bi-person-badge"></i></div>
+      <div><div class="fw-bold fs-5" style="color:var(--navy)">${esc(doctor.name)}</div>
+      <small class="text-secondary">${esc(doctor.specialty || "")}</small></div>
+      <span class="badge-soft b-navy ms-auto me-0" style="margin-right:auto">${VISIT_KIND[kind]}</span></div>
+    <div class="mb-2 small"><i class="bi bi-geo-alt text-warning"></i> ${esc(doctor.area)}${doctor.address ? " - " + esc(doctor.address) : ""}</div>
+    ${doctor.refLocation ? "" : `<div class="small text-secondary mb-2"><i class="bi bi-info-circle"></i> هذه أول زيارة مسجلة: موقعك الآن سيصبح الموقع المرجعي للعيادة.</div>`}
+    <label class="form-label fw-bold mt-2">المنتجات التي تم عرضها</label><div id="f-prod"></div>
+    <label class="form-label fw-bold mt-3">العينات المقدمة</label><div id="f-samp"></div>
+    <label class="form-label fw-bold mt-3">ملاحظات الزيارة <span class="text-danger">*</span></label>
+    <textarea id="f-notes" class="form-control" rows="3" maxlength="2000" placeholder="اكتب ملخص الزيارة (إجباري)"></textarea>
+    <div id="f-msg" class="mt-3"></div>
+    <button class="btn btn-gold w-100 mt-3" id="f-save"><i class="bi bi-check2-circle ms-1"></i> تمت الزيارة</button>
+    <div class="small text-secondary text-center mt-2">سيُحدَّد موقعك لحظة الضغط فقط، ولا يتم تتبعك بعد ذلك. لا يمكن تعديل الزيارة بعد حفظها.</div>`,
+    (sh, close) => {
+      const prod = chipInput($("#f-prod", sh), { placeholder: "اسم المنتج ثم Enter", suggestionsKey: "pt_products" });
+      const samp = chipInput($("#f-samp", sh), { placeholder: "العينة وعددها، مثال: أموكسيسيللين × 3", suggestionsKey: "pt_samples" });
+      const btn = $("#f-save", sh), msg = $("#f-msg", sh);
+      btn.onclick = async () => {
+        const notes = $("#f-notes", sh).value.trim();
+        if (!notes) { msg.innerHTML = `<div class="alert alert-danger py-2 mb-0">ملاحظات الزيارة مطلوبة</div>`; $("#f-notes", sh).focus(); return; }
+        btn.disabled = true; msg.innerHTML = "";
+        try {
+          const pos = await getValidPosition((i, n) => { btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> تحديد الموقع... محاولة ${i} من ${n}`; });
+          btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> جاري الحفظ...`;
+          const products = prod.get(), samples = samp.get();
+          const r = await saveVisit({ doctor, kind, planDate, products, samples, notes, pos });
+          prod.remember(); samp.remember();
+          close();
+          const txt = r.locationStatus === "reference" ? "تم تسجيل الزيارة وحفظ موقع العيادة المرجعي" :
+            r.locationStatus === "matched" ? `تم تسجيل الزيارة. الموقع مطابق (${fmtDist(r.distance)})` : `تم تسجيل الزيارة. الموقع غير مطابق (${fmtDist(r.distance)} عن العيادة)`;
+          toast(r.queued ? txt + " - ستتم المزامنة عند توفر الإنترنت" : txt, r.locationStatus === "mismatch" ? "err" : "ok", 5000);
+        } catch (e) {
+          msg.innerHTML = `<div class="alert alert-danger py-2 mb-0">${esc(authErrorText(e))}</div>`;
+          btn.disabled = false; btn.innerHTML = `<i class="bi bi-arrow-repeat ms-1"></i> إعادة المحاولة`;
+        }
+      };
+    });
+}
+
+/* ===================== التخطيط الأسبوعي ===================== */
+const pv = { week: "cur", day: "sat", days: null, key: null, dirty: false };
+export function viewPlan(el) {
+  if (!state.ready.p || !state.ready.d) { el.innerHTML = skeleton(5); return; }
+  const today = dayKeyOf(), cur = weekStartOf(today), ws = pv.week === "cur" ? cur : addDays(cur, 7);
+  const saved = getPlan(ws), locked = saved && saved.status !== "draft";
+  if (pv.key !== ws || (!pv.dirty && !pv.days) || locked) {
+    pv.key = ws; pv.dirty = false;
+    pv.days = {}; DAYS.forEach(d => pv.days[d.key] = (saved?.days?.[d.key] || []).map(x => ({ ...x })));
+  }
+  const dayDoctorCount = {}; // لتحذير التكرار
+  DAYS.forEach(d => pv.days[d.key].forEach(x => dayDoctorCount[x.doctorId] = (dayDoctorCount[x.doctorId] || 0) + 1));
+  const total = DAYS.reduce((s, d) => s + pv.days[d.key].length, 0);
+  const list = pv.days[pv.day];
+  el.innerHTML = `
+    <div class="pcard">
+      <div class="seg"><button data-w="cur" class="${pv.week === "cur" ? "active" : ""}">هذا الأسبوع</button><button data-w="next" class="${pv.week === "next" ? "active" : ""}">الأسبوع القادم</button></div>
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="small text-secondary">من ${esc(fmtShortDate(ws))} إلى ${esc(fmtShortDate(addDays(ws, 5)))} (الجمعة إجازة)</div>
+        ${saved ? (saved.status === "submitted" ? `<span class="badge-soft b-success">معتمدة ومرسلة</span>` : `<span class="badge-soft b-secondary">مسودة</span>`) : `<span class="badge-soft b-secondary">لم تُحفظ</span>`}
+      </div>
+      ${locked ? `<div class="alert alert-warning py-2 small">الخطة معتمدة ولا يمكن تعديلها. اطلب من المدير إعادة فتحها إذا احتجت تعديلًا.</div>` : ""}
+      <div class="daytabs">${DAYS.map((d, i) => `<button class="daytab ${pv.day === d.key ? "active" : ""}" data-d="${d.key}">${d.name}<small>${esc(fmtShortDate(planDayKey(ws, i)))} <span class="cnt">${pv.days[d.key].length}</span></small></button>`).join("")}</div>
+      <div class="d-flex justify-content-between align-items-center mb-2"><b style="color:var(--navy)">زيارات ${DAYS.find(d => d.key === pv.day).name}</b><span class="badge-soft b-navy">${list.length} زيارة</span></div>
+      <div id="pl-list">${list.length ? list.map((x, i) => `<div class="vitem"><div class="av">${i + 1}</div>
+        <div class="t"><b>${esc(x.doctorName)}</b><small>${esc(x.specialty || "")} ${x.specialty ? "·" : ""} ${esc(x.area || "")}</small>${dayDoctorCount[x.doctorId] > 1 ? `<br><span class="warn-dup">مكرر في الأسبوع (${dayDoctorCount[x.doctorId]} مرات)</span>` : ""}</div>
+        ${locked ? "" : `<div class="d-flex gap-1"><button class="btn btn-soft btn-sm" data-up="${i}" ${i === 0 ? "disabled" : ""}><i class="bi bi-arrow-up"></i></button>
+        <button class="btn btn-soft btn-sm" data-dn="${i}" ${i === list.length - 1 ? "disabled" : ""}><i class="bi bi-arrow-down"></i></button>
+        <button class="btn btn-soft btn-sm text-danger" data-rm="${i}"><i class="bi bi-trash"></i></button></div>`}</div>`).join("") : empty("bi-calendar-plus", "لا زيارات في هذا اليوم")}</div>
+      ${locked ? "" : `<button class="btn btn-navy w-100 mt-2" id="pl-add"><i class="bi bi-plus-lg ms-1"></i> إضافة طبيب لهذا اليوم</button>`}
+    </div>
+    ${locked ? "" : `<div class="d-flex gap-2"><button class="btn btn-soft flex-fill py-3" id="pl-draft">حفظ كمسودة</button>
+      <button class="btn btn-gold flex-fill py-3" id="pl-submit"><i class="bi bi-send ms-1"></i> اعتماد وإرسال (${total})</button></div>`}`;
+  const redraw = () => viewPlan(el);
+  $$(".seg button", el).forEach(b => b.onclick = () => { if (pv.dirty && !confirm("لديك تعديلات غير محفوظة. تجاهلها؟")) return; pv.week = b.dataset.w; pv.days = null; pv.dirty = false; redraw(); });
+  $$(".daytab", el).forEach(b => b.onclick = () => { pv.day = b.dataset.d; redraw(); });
+  if (locked) return;
+  $("#pl-add", el).onclick = () => {
+    const inDay = new Set(list.map(x => x.doctorId));
+    const marks = {}; Object.keys(dayDoctorCount).forEach(k => marks[k] = "مضاف في الأسبوع");
+    pickDoctorSheet(async d => {
+      if (dayDoctorCount[d.id] && !(await confirmBox(`الطبيب "${esc(d.name)}" مضاف بالفعل في هذا الأسبوع. تضيفه مرة أخرى؟`, "إضافة"))) return;
+      pv.days[pv.day].push({ doctorId: d.id, doctorName: d.name, area: d.area, specialty: d.specialty || "" }); pv.dirty = true; redraw();
+    }, { title: "إضافة طبيب إلى الخطة", exclude: inDay, marks });
+  };
+  $("#pl-list", el).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return; const L = pv.days[pv.day];
+    if (b.dataset.rm !== undefined) L.splice(+b.dataset.rm, 1);
+    else if (b.dataset.up !== undefined) { const i = +b.dataset.up; [L[i - 1], L[i]] = [L[i], L[i - 1]]; }
+    else if (b.dataset.dn !== undefined) { const i = +b.dataset.dn; [L[i + 1], L[i]] = [L[i], L[i + 1]]; }
+    else return;
+    pv.dirty = true; redraw();
+  });
+  const doSave = async submit => {
+    if (submit) {
+      if (!total) return toast("أضف زيارة واحدة على الأقل قبل الاعتماد", "err");
+      if (!(await confirmBox("بعد الاعتماد سترسل الخطة للمدير ولن تستطيع تعديلها. متابعة؟", "اعتماد وإرسال"))) return;
+    }
+    try { await savePlan(ws, pv.days, submit); pv.dirty = false; pv.days = null; toast(submit ? "تم اعتماد الخطة وإرسالها للمدير" : "تم حفظ المسودة", "ok"); }
+    catch (e) { toast(authErrorText(e), "err"); }
+  };
+  $("#pl-draft", el).onclick = () => doSave(false);
+  $("#pl-submit", el).onclick = () => doSave(true);
+}
+
+/* ===================== الأطباء ===================== */
+const dv = { q: "" };
+export function viewDoctors(el) {
+  if (!state.ready.d) { el.innerHTML = skeleton(5); return; }
+  el.innerHTML = `<div class="pcard"><div class="d-flex gap-2 mb-3"><input id="dq" class="form-control" placeholder="بحث بالاسم أو المنطقة..." value="${esc(dv.q)}">
+    <button class="btn btn-gold" id="d-add" style="white-space:nowrap"><i class="bi bi-plus-lg"></i> طبيب</button></div><div id="dlist"></div></div>`;
+  const draw = () => {
+    const q = normText(dv.q);
+    const L = [...state.doctors.values()].filter(d => !q || normText(d.name).includes(q) || normText(d.area).includes(q)).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+    $("#dlist", el).innerHTML = (L.length ? `<div class="small text-secondary mb-2">${L.length} طبيب</div>` : "") + (L.length ? L.map(d => `<button class="vitem" data-id="${esc(d.id)}"><div class="av"><i class="bi bi-person-badge"></i></div>
+      <div class="t"><b>${esc(d.name)}</b><small>${esc(d.specialty || "")} ${d.specialty ? "·" : ""} ${esc(d.area)}</small></div>
+      ${d.refLocation ? '<span class="badge-soft b-gold"><i class="bi bi-pin-map"></i> مرجعي</span>' : ""}</button>`).join("") : empty("bi-people", "لا يوجد أطباء. أضف طبيبك الأول"));
+  };
+  draw();
+  $("#dq", el).oninput = e => { dv.q = e.target.value; draw(); };
+  $("#d-add", el).onclick = () => doctorForm(null);
+  $("#dlist", el).addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) doctorForm(state.doctors.get(b.dataset.id)); });
+}
+function doctorForm(d) {
+  openSheet(`<h5 class="fw-bold mb-3" style="color:var(--navy)">${d ? "تعديل طبيب" : "إضافة طبيب"}</h5>
+    <div class="mb-2"><label class="form-label">اسم الطبيب *</label><input id="df-name" class="form-control" value="${esc(d?.name || "")}"></div>
+    <div class="row g-2 mb-2"><div class="col-6"><label class="form-label">التخصص</label><input id="df-spec" class="form-control" value="${esc(d?.specialty || "")}"></div>
+    <div class="col-6"><label class="form-label">المنطقة *</label><input id="df-area" class="form-control" value="${esc(d?.area || "")}"></div></div>
+    <div class="mb-2"><label class="form-label">العنوان</label><input id="df-addr" class="form-control" value="${esc(d?.address || "")}"></div>
+    <div class="mb-3"><label class="form-label">رقم الهاتف</label><input id="df-phone" type="tel" class="form-control" value="${esc(d?.phone || "")}"></div>
+    <div id="df-msg"></div>
+    <div class="d-flex gap-2"><button class="btn btn-gold flex-fill" id="df-save">حفظ</button>${d ? '<button class="btn btn-soft text-danger" id="df-del"><i class="bi bi-trash"></i></button>' : ""}</div>
+    ${d?.refLocation ? '<div class="small text-secondary mt-2"><i class="bi bi-pin-map"></i> الموقع المرجعي للعيادة مسجل ويعدّله المدير فقط.</div>' : ""}`,
+    (sh, close) => {
+      $("#df-save", sh).onclick = async () => {
+        const btn = $("#df-save", sh); btn.disabled = true;
+        try {
+          await saveDoctor({ name: $("#df-name", sh).value, specialty: $("#df-spec", sh).value, area: $("#df-area", sh).value, address: $("#df-addr", sh).value, phone: $("#df-phone", sh).value }, d?.id);
+          close(); toast("تم الحفظ", "ok");
+        } catch (e) { $("#df-msg", sh).innerHTML = `<div class="alert alert-danger py-2">${esc(authErrorText(e))}</div>`; btn.disabled = false; }
+      };
+      const del = $("#df-del", sh);
+      if (del) del.onclick = async () => { if (await confirmBox("حذف هذا الطبيب من قائمتك؟ سجل زياراته السابقة يبقى كما هو.", "حذف", true)) { try { await removeDoctor(d.id); close(); toast("تم الحذف", "ok"); } catch (e) { toast(authErrorText(e), "err"); } } };
+    });
+}
+
+/* ===================== السجل ===================== */
+const hv = { range: "week" };
+export function viewHistory(el) {
+  if (!state.ready.v) { el.innerHTML = skeleton(5); return; }
+  const today = dayKeyOf(), from = { today, week: weekStartOf(today), month: today.slice(0, 8) + "01", all: "0000" }[hv.range];
+  const L = state.visits.filter(v => v.dayKey >= from);
+  el.innerHTML = `<div class="pcard"><div class="seg">${[["today", "اليوم"], ["week", "الأسبوع"], ["month", "الشهر"], ["all", "الكل"]].map(([k, t]) => `<button data-r="${k}" class="${hv.range === k ? "active" : ""}">${t}</button>`).join("")}</div>
+    <div class="small text-secondary mb-2">${L.length} زيارة</div>
+    ${L.length ? L.map(v => `<button class="vitem" data-id="${v.id}"><div class="av"><i class="bi bi-clipboard2-check"></i></div>
+      <div class="t"><b>${esc(v.doctorName)}</b><small>${esc(fmtShortDate(v.dayKey))} · ${fmtTime(v.deviceTime)} · ${VISIT_KIND[v.kind]}</small></div>${locBadge(v)}</button>`).join("") : empty("bi-clock-history", "لا توجد زيارات في هذه الفترة")}</div>`;
+  $$(".seg button", el).forEach(b => b.onclick = () => { hv.range = b.dataset.r; viewHistory(el); });
+  $$(".vitem", el).forEach(b => b.onclick = () => {
+    const v = state.visits.find(x => x.id === b.dataset.id); if (!v) return;
+    openSheet(`<h5 class="fw-bold" style="color:var(--navy)">${esc(v.doctorName)}</h5>
+      <div class="mb-2">${locBadge(v)} <span class="badge-soft b-navy">${VISIT_KIND[v.kind]}</span></div>
+      <table class="table table-sm"><tbody>
+      <tr><th>المنطقة</th><td>${esc(v.area)}</td></tr><tr><th>الوقت</th><td>${esc(fmtShortDate(v.dayKey))} ${fmtTime(v.deviceTime)}</td></tr>
+      <tr><th>المسافة عن العيادة</th><td>${fmtDist(v.refDistance)}</td></tr><tr><th>دقة GPS</th><td>${v.accuracy} م</td></tr>
+      <tr><th>المنتجات</th><td>${esc((v.products || []).join("، ") || "—")}</td></tr><tr><th>العينات</th><td>${esc((v.samples || []).join("، ") || "—")}</td></tr>
+      <tr><th>الملاحظات</th><td>${esc(v.notes)}</td></tr></tbody></table>
+      <a class="btn btn-navy w-100" target="_blank" rel="noopener" href="${mapsLink(v.lat, v.lng)}"><i class="bi bi-geo-alt ms-1"></i> فتح الموقع في الخريطة</a>`);
+  });
+}
+
+/* ===================== القائمة ===================== */
+export function openMenu() {
+  openSheet(`<div class="text-center mb-3"><div class="av vitem mx-auto" style="width:60px;height:60px;padding:0;justify-content:center;border:0"><i class="bi bi-person-circle" style="font-size:2rem"></i></div>
+    <div class="fw-bold mt-2">${esc(state.rep.name)}</div><small class="text-secondary">كود: ${esc(state.rep.code)} · ${esc(state.rep.area || "")}</small></div>
+    ${installEvt ? '<button class="btn btn-soft w-100 mb-2" id="m-install"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق على الهاتف</button>' : '<div class="small text-secondary text-center mb-2">للتثبيت: من قائمة المتصفح اختر "إضافة إلى الشاشة الرئيسية".</div>'}
+    <button class="btn btn-soft w-100 mb-2" id="m-pin"><i class="bi bi-key ms-1"></i> تغيير الرقم السري</button>
+    <button class="btn btn-danger w-100" id="m-out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button>`, (sh, close) => {
+    const inst = $("#m-install", sh); if (inst) inst.onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; close(); };
+    $("#m-out", sh).onclick = async () => { close(); await logout(); };
+    $("#m-pin", sh).onclick = () => { close(); openSheet(`<h5 class="fw-bold mb-3">تغيير الرقم السري</h5>
+      <input id="p-old" type="password" inputmode="numeric" maxlength="${PIN_LENGTH}" class="form-control pin mb-2" placeholder="الرقم الحالي">
+      <input id="p-new" type="password" inputmode="numeric" maxlength="${PIN_LENGTH}" class="form-control pin mb-2" placeholder="الرقم الجديد (${PIN_LENGTH} أرقام)">
+      <div id="p-msg"></div><button class="btn btn-gold w-100" id="p-ok">حفظ</button>`, (s2, c2) => {
+      $("#p-ok", s2).onclick = async () => {
+        const o = $("#p-old", s2).value, n = $("#p-new", s2).value;
+        if (!new RegExp(`^\\d{${PIN_LENGTH}}$`).test(n)) { $("#p-msg", s2).innerHTML = `<div class="alert alert-danger py-2">الرقم الجديد يجب أن يكون ${PIN_LENGTH} أرقام</div>`; return; }
+        try { await changePin(o, n); c2(); toast("تم تغيير الرقم السري", "ok"); } catch (e) { $("#p-msg", s2).innerHTML = `<div class="alert alert-danger py-2">${esc(authErrorText(e))}</div>`; }
+      };
+    }); };
+  });
+}
