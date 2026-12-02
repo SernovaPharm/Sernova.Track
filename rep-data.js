@@ -6,7 +6,7 @@ import {
 import { normCode, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey } from "./shared-utils.js";
 import { MATCH_RADIUS_M } from "./shared-constants.js";
 
-export const state = { uid: null, repId: null, rep: null, doctors: new Map(), plans: new Map(), visits: [], listeners: [], ready: { d: false, p: false, v: false } };
+export const state = { uid: null, repId: null, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], listeners: [], ready: { d: false, p: false, v: false } };
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 function notify() { subs.forEach(f => f()); }
@@ -67,10 +67,27 @@ function startListeners() {
       .sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
     state.ready.v = true; notify();
   }, fail));
+  state.listeners.push(onSnapshot(query(collection(db, "products")), s => {
+    state.products = s.docs.map(d => ({ id: d.id, ...d.data() })).map(x => S(x.name)).filter(Boolean).sort((a, b) => a.localeCompare(b, "ar"));
+    notify();
+  }, e => console.error("products", e)));
+  state.listeners.push(onSnapshot(query(collection(db, "notifs"), where("repId", "==", rid)), s => {
+    state.notifs = s.docs.map(d => ({ id: d.id, ...d.data(), text: S(d.data().text), kind: S(d.data().kind) }))
+      .sort((a, b) => (b.serverTime?.seconds || 0) - (a.serverTime?.seconds || 0)).slice(0, 50);
+    notify();
+  }, e => console.error("notifs", e)));
+}
+// وسم كل الإشعارات كمقروءة
+export async function markNotifsRead() {
+  const un = state.notifs.filter(n => !n.read);
+  if (!un.length) return;
+  const b = writeBatch(db);
+  un.forEach(n => b.update(doc(db, "notifs", n.id), { read: true }));
+  await b.commit().catch(() => {});
 }
 function stopListeners() {
   state.listeners.forEach(u => u()); state.listeners = [];
-  state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.ready = { d: false, p: false, v: false };
+  state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.products = []; state.notifs = []; state.ready = { d: false, p: false, v: false };
 }
 
 export function addLog(action, details) {
@@ -131,12 +148,12 @@ export function visitedSet() {
 // عناصر الخطط المعتمدة الفائتة ولم تُنفذ (آخر 5 أسابيع)
 export function overdueItems(today = dayKeyOf()) {
   const done = visitedSet(), out = [];
-  state.plans.forEach(pl => { if (pl.status === "submitted") planItems(pl).forEach(it => { if (it.dayKey < today && !done.has(it.dayKey + "|" + it.doctorId)) out.push(it); }); });
+  state.plans.forEach(pl => { if (pl.status === "submitted" || pl.status === "approved") planItems(pl).forEach(it => { if (it.dayKey < today && !done.has(it.dayKey + "|" + it.doctorId)) out.push(it); }); });
   return out.sort((a, b) => a.dayKey.localeCompare(b.dayKey));
 }
 export function todayItems(today = dayKeyOf()) {
   const out = [];
-  state.plans.forEach(pl => { if (pl.status === "submitted") planItems(pl).forEach(it => { if (it.dayKey === today) out.push(it); }); });
+  state.plans.forEach(pl => { if (pl.status === "submitted" || pl.status === "approved") planItems(pl).forEach(it => { if (it.dayKey === today) out.push(it); }); });
   return out.sort((a, b) => a.order - b.order);
 }
 

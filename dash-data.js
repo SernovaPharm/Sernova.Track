@@ -6,7 +6,7 @@ import {
 import { normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems, S, validDayKey } from "./shared-utils.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 
-export const state = { uid: null, me: null, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], ready: {}, cacheFrom: null, unsubs: [], errors: {} };
+export const state = { uid: null, me: null, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], products: new Map(), ready: {}, cacheFrom: null, unsubs: [], errors: {} };
 
 // توحيد الوثائق القديمة/الناقصة حتى لا يكسر حقل مفقود العرض
 const normRep = (id, x) => ({ id, ...x, name: S(x.name), code: S(x.code), area: S(x.area), phone: S(x.phone), email: S(x.email), status: S(x.status) });
@@ -58,11 +58,12 @@ function start() {
   state.unsubs.push(onSnapshot(collection(db, "users"), s => { state.reps = new Map(s.docs.map(d => [d.id, normRep(d.id, d.data())])); mark("reps"); }, err("users")));
   state.unsubs.push(onSnapshot(collection(db, "doctors"), s => { state.doctors = new Map(s.docs.map(d => [d.id, normDoc(d.id, d.data())])); mark("doctors"); }, err("doctors")));
   state.unsubs.push(onSnapshot(query(collection(db, "plans"), where("weekStart", ">=", addDays(today, -70))), s => { state.plans = new Map(s.docs.map(d => [d.id, normPlan(d.id, d.data())])); mark("plans"); }, err("plans")));
+  state.unsubs.push(onSnapshot(collection(db, "products"), s => { state.products = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); notify(); }, err("products")));
   state.unsubs.push(onSnapshot(query(collection(db, "visits"), where("dayKey", ">=", state.cacheFrom)), s => {
     state.visits = s.docs.map(d => normVisit(d.id, d.data())).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || "")); mark("visits");
   }, err("visits")));
 }
-function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.ready = {}; state.errors = {}; state.reps = new Map(); state.doctors = new Map(); state.plans = new Map(); state.visits = []; }
+function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.ready = {}; state.errors = {}; state.reps = new Map(); state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.products = new Map(); }
 
 // زيارات فترة أقدم من الكاش
 export async function visitsRange(from, to) {
@@ -157,7 +158,52 @@ export async function importDoctors(items, defaultRepId, onProgress = () => {}) 
 }
 
 /* ---------- الخطط ---------- */
-export async function reopenPlan(id) { await updateDoc(doc(db, "plans", id), { status: "draft", reopenedAt: serverTimestamp(), reopenedBy: state.uid }); log("reopen_plan", { planId: id }); }
+async function notifyRep(repId, text, kind = "note") {
+  await setDoc(doc(collection(db, "notifs")), { repId, text, kind, read: false, serverTime: serverTimestamp() }).catch(() => {});
+}
+export async function approvePlan(id) {
+  const p = state.plans.get(id);
+  await updateDoc(doc(db, "plans", id), { status: "approved", approvedAt: serverTimestamp(), approvedBy: state.uid });
+  log("approve_plan", { planId: id });
+  if (p) await notifyRep(p.repId, `اعتمد المدير خطتك لأسبوع ${id.split("_")[1] || ""}. يمكنك تنفيذها الآن.`, "plan");
+}
+export async function reopenPlan(id) {
+  const p = state.plans.get(id);
+  await updateDoc(doc(db, "plans", id), { status: "draft", reopenedAt: serverTimestamp(), reopenedBy: state.uid });
+  log("reopen_plan", { planId: id });
+  if (p) await notifyRep(p.repId, "أعاد المدير فتح خطتك للتعديل. راجعها وأعد إرسالها.", "plan");
+}
+export async function deletePlan(id) { await deleteDoc(doc(db, "plans", id)); log("delete_plan", { planId: id }); }
+
+/* ---------- الزيارات ---------- */
+export async function deleteVisit(id) { await deleteDoc(doc(db, "visits", id)); log("delete_visit", { visitId: id }); }
+
+/* ---------- إشعارات المندوب ---------- */
+export async function sendNote(repId, text) {
+  const t = (text || "").trim();
+  if (!t) throw new Error("اكتب نص الملاحظة");
+  await setDoc(doc(collection(db, "notifs")), { repId, text: t, kind: "note", read: false, serverTime: serverTimestamp() });
+  log("send_note", { repId });
+}
+
+/* ---------- المنتجات ---------- */
+export async function saveProduct(name, id) {
+  const n = (name || "").trim();
+  if (!n || n.length > 80) throw new Error("اسم المنتج مطلوب (حتى 80 حرفًا)");
+  if (id) { await updateDoc(doc(db, "products", id), { name: n }); }
+  else await setDoc(doc(collection(db, "products")), { name: n, createdAt: serverTimestamp() });
+  log("save_product", { name: n });
+}
+export async function deleteProduct(id) { await deleteDoc(doc(db, "products", id)); log("delete_product", { id }); }
+
+/* ---------- حذف مندوب ---------- */
+export async function deleteRep(rep) {
+  const b = writeBatch(db);
+  b.delete(doc(db, "users", rep.id));
+  if (rep.code) b.delete(doc(db, "loginIndex", rep.code));
+  if (rep.authUid) b.delete(doc(db, "profiles", rep.authUid));
+  await b.commit(); log("delete_rep", { repId: rep.id, code: rep.code });
+}
 
 /* ---------- بيانات تجريبية ---------- */
 export async function seedDemo(onStep = () => {}) {
@@ -214,6 +260,13 @@ export async function seedDemo(onStep = () => {}) {
       });
       await wb.commit(); await signOut(sa);
     } finally { deleteApp(sec).catch(() => {}); }
+  }
+  // منتجات تجريبية يختار منها المندوب أثناء الزيارة
+  if (!state.products.size) {
+    onStep("إضافة المنتجات التجريبية");
+    const pb = writeBatch(db);
+    ["سيرنوفا كريم 30 جم", "سيرنوفا غسول 200 مل", "سيرنوفا واقي شمس", "سيرنوفا سيروم"].forEach(n => pb.set(doc(collection(db, "products")), { name: n, createdAt: serverTimestamp() }));
+    await pb.commit();
   }
   log("seed_demo", {});
 }

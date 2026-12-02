@@ -1,10 +1,10 @@
 // Service Worker: يخزن الواجهة ليعمل التطبيق دون إنترنت. بيانات Firestore تُخزَّن بواسطة Firestore نفسه.
 const VERSION = "pt-rep-v1";
 const SHELL = [
-  "./rep.html", "./rep.html", "./rep.webmanifest", "./rep.css",
-  "./rep-app.js", "./rep-data.js", "./rep-gps.js", "./rep-ui.js", "./rep-views.js",
-  "./shared-firebase-config.js", "./shared-fb.js", "./shared-constants.js", "./shared-utils.js",
-  "./icon-192.png", "./icon-512.png"
+  "./", "./index.html", "./manifest.webmanifest", "./css/app.css",
+  "./js/app.js", "./js/data.js", "./js/gps.js", "./js/ui.js", "./js/views.js",
+  "../shared/firebase-config.js", "../shared/fb.js", "../shared/constants.js", "../shared/utils.js",
+  "./icons/icon-192.png", "./icons/icon-512.png"
 ];
 const CDN_HOSTS = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com", "www.gstatic.com"];
 
@@ -23,7 +23,7 @@ self.addEventListener("fetch", e => {
   if (sameOrigin) {
     // الشبكة أولًا ثم الكاش (لتصل التحديثات بسرعة)
     e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(VERSION).then(ch => ch.put(req, c)); return r; })
-      .catch(() => caches.match(req).then(m => m || caches.match("./rep.html"))));
+      .catch(() => caches.match(req).then(m => m || caches.match("./index.html"))));
   } else {
     e.respondWith(caches.match(req).then(m => m || fetch(req).then(r => { const c = r.clone(); caches.open(VERSION).then(ch => ch.put(req, c)); return r; })));
   }

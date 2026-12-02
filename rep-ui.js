@@ -47,9 +47,9 @@ export function locBadge(v) {
 }
 
 // حقل وسوم (منتجات / عينات)
-export function chipInput(root, { placeholder, suggestionsKey, initial = [] }) {
+export function chipInput(root, { placeholder, suggestionsKey, initial = [], extra = [] }) {
   const items = [...initial];
-  const sugg = JSON.parse(localStorage.getItem(suggestionsKey) || "[]");
+  const sugg = [...new Set([...extra, ...JSON.parse(localStorage.getItem(suggestionsKey) || "[]")])];
   const id = "dl_" + Math.random().toString(36).slice(2, 7);
   root.innerHTML = `<div class="chips"></div><div class="input-group"><input class="form-control" list="${id}" placeholder="${placeholder}" enterkeyhint="done">
     <button type="button" class="btn btn-soft"><i class="bi bi-plus-lg"></i></button></div>

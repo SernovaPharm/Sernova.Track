@@ -1,9 +1,3 @@
-> **النسخة المسطحة (Flat):** هذه النسخة بنفس الكود تمامًا، لكن كل الملفات في مجلد واحد بدون مجلدات فرعية، حتى يمكن رفعها من الهاتف إلى GitHub بتحديد الملفات كلها مرة واحدة.
-> - تطبيق المندوب: `rep.html` ولوحة المدير: `dashboard.html` وصفحة البداية `index.html` فيها زرّان للاثنين.
-> - الروابط بعد النشر: `https://USERNAME.github.io/REPO/rep.html` و `https://USERNAME.github.io/REPO/dashboard.html`.
-> - أسماء الملفات تبدأ بـ `shared-` للمشترك و `rep-` لتطبيق المندوب و `dash-` للوحة المدير. يجب رفع جميع الملفات كما هي بنفس الأسماء.
-> - في الأقسام التالية، اقرأ `/dashboard/` على أنها `dashboard.html` و `/rep-app/` على أنها `rep.html`.
-
 # PharmaTrack - نظام إدارة ومتابعة زيارات مناديب شركات الأدوية
 
 تطبيق ويب (HTML + CSS + JavaScript + Bootstrap 5 RTL + Firebase) بدون أي Build Step.

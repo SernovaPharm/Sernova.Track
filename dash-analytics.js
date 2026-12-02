@@ -7,7 +7,7 @@ export function dateRange(from, to) { const o = []; for (let d = from; d <= to; 
 export function plannedIn(plans, from, to, f = {}) {
   const out = [];
   plans.forEach(pl => {
-    if (pl.status !== "submitted") return;
+    if (pl.status !== "submitted" && pl.status !== "approved") return;
     if (f.rep && pl.repId !== f.rep) return;
     planItems(pl).forEach(it => {
       if (it.dayKey < from || it.dayKey > to) return;

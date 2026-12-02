@@ -24,7 +24,7 @@ service cloud.firestore {
     match /users/{id} {
       allow read: if isManager() || (hasProf() && prof().repId == id);
       allow create, update: if isManager();
-      allow delete: if false;
+      allow delete: if isManager();
     }
 
     // فهرس الدخول بالكود: يعرض بريد الدخول الداخلي فقط
@@ -75,7 +75,28 @@ service cloud.firestore {
         && request.resource.data.accuracy is number
         && request.resource.data.locationStatus in ['matched', 'mismatch', 'reference']
         && request.resource.data.kind in ['planned', 'late', 'unplanned'];
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isManager();
+    }
+
+    // إشعارات المندوب: يكتبها المدير، ويقرأها المندوب صاحبها ويحدّث حالة القراءة فقط
+    match /notifs/{id} {
+      allow read: if isManager() || (isRep() && resource.data.repId == repId());
+      allow create: if isManager()
+        && isStr(request.resource.data.repId, 128)
+        && isStr(request.resource.data.text, 500)
+        && request.resource.data.kind in ['plan', 'note']
+        && request.resource.data.serverTime == request.time;
+      allow update: if isRep() && resource.data.repId == repId()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read == true;
+      allow delete: if isManager();
+    }
+
+    // المنتجات التي يعرضها المناديب: يديرها المدير وتُقرأ لكل المناديب
+    match /products/{id} {
+      allow read: if isManager() || isRep();
+      allow create, update, delete: if isManager();
     }
 
     // سجل العمليات: إضافة فقط

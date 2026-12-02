@@ -1,6 +1,6 @@
-import { state, visitsRange } from "./dash-data.js";
+import { state, visitsRange, deleteVisit, errText } from "./dash-data.js";
 import { visitsIn } from "./dash-analytics.js";
-import { $, filterBar, bindFilters, dataTable, skeleton, locBadge, exportXlsx } from "./dash-ui.js";
+import { $, filterBar, bindFilters, dataTable, skeleton, locBadge, exportXlsx, toast, confirmBox } from "./dash-ui.js";
 import { esc, normText, fmtShortDate, fmtTime, fmtDist, weekStartOf, mapsLink } from "./shared-utils.js";
 import { LOC_STATUS, VISIT_KIND } from "./shared-constants.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
@@ -40,8 +40,15 @@ export default {
         { t: "المنتجات", render: v => esc((v.products || []).join("، ")) || "—" },
         { t: "العينات", render: v => esc((v.samples || []).join("، ")) || "—" },
         { t: "الملاحظات", render: v => `<span title="${esc(v.notes)}">${esc((v.notes || "").slice(0, 40))}${(v.notes || "").length > 40 ? "…" : ""}</span>` },
-        { t: "", render: v => `<a class="btn btn-soft btn-sm" target="_blank" rel="noopener" href="${mapsLink(v.lat, v.lng)}"><i class="bi bi-box-arrow-up-right"></i></a>` }
+        { t: "", render: v => `<a class="btn btn-soft btn-sm" target="_blank" rel="noopener" href="${mapsLink(v.lat, v.lng)}"><i class="bi bi-box-arrow-up-right"></i></a> <button class="btn btn-soft btn-sm text-danger" data-del="${v.id}"><i class="bi bi-trash"></i></button>` }
       ], rows, { onRow: visitDetail, sortIdx: 0, sortDir: -1 });
+      $("#v-tbl", host).onclick = async e => {
+        const d = e.target.closest("[data-del]"); if (!d) return;
+        const v = rows.find(x => x.id === d.dataset.del); if (!v) return;
+        if (await confirmBox(`حذف زيارة ${esc(v.doctorName)} بتاريخ ${esc(fmtShortDate(v.dayKey))} نهائيًا؟`, "حذف", true)) {
+          try { await deleteVisit(v.id); rows = rows.filter(x => x.id !== v.id); draw(); toast("تم حذف الزيارة", "ok"); } catch (x) { toast(errText(x), "err"); }
+        }
+      };
       $("#v-h", host).textContent = `سجل الزيارات (${rows.length})`;
     };
     draw();

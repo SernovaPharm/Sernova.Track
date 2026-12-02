@@ -1,6 +1,6 @@
-import { watchAuth, login, authErrorText, state, subscribe } from "./rep-data.js";
+import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead } from "./rep-data.js";
 import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu } from "./rep-views.js";
-import { $, $$, toast } from "./rep-ui.js";
+import { $, $$, toast, openSheet } from "./rep-ui.js";
 import { esc } from "./shared-utils.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 
@@ -27,10 +27,13 @@ function renderLogin(err = "") {
 function renderShell() {
   $("#app").innerHTML = `<div class="topbar"><div class="d-flex justify-content-between align-items-center">
       <div class="brand"><i class="bi bi-capsule-pill fs-4"></i><div>PharmaTrack<div class="sub">${esc(state.rep.name)}</div></div></div>
-      <div class="d-flex align-items-center gap-2"><span id="net" class="net">متصل</span><button class="iconbtn" id="menu"><i class="bi bi-list"></i></button></div></div></div>
+      <div class="d-flex align-items-center gap-2"><span id="net" class="net">متصل</span>
+      <button class="iconbtn bell" id="bell"><i class="bi bi-bell"></i><span class="nbadge" id="nbadge" hidden>0</span></button>
+      <button class="iconbtn" id="menu"><i class="bi bi-list"></i></button></div></div></div>
     <div class="content" id="view"></div>
     <nav class="bnav">${TABS.map(t => `<button data-t="${t[0]}"><i class="bi ${t[2]}"></i>${t[1]}</button>`).join("")}</nav>`;
   $("#menu").onclick = openMenu;
+  $("#bell").onclick = openNotifs; updateBell();
   $$(".bnav button").forEach(b => b.onclick = () => { location.hash = b.dataset.t; });
   updateNet(); renderView();
 }
@@ -43,11 +46,33 @@ function renderView() {
   if ($("#sheet-root").children.length && t[0] === "plan") return;
   const y = window.scrollY; t[3](v); window.scrollTo(0, y);
 }
+let lastNotifKey = null;
+function updateBell() {
+  const b = $("#nbadge"); if (!b) return;
+  const un = state.notifs.filter(n => !n.read).length;
+  b.hidden = !un; b.textContent = un > 9 ? "9+" : un;
+  const newest = state.notifs[0];
+  const key = newest ? newest.id : "none";
+  if (lastNotifKey === null) { lastNotifKey = key; return; }
+  if (key !== lastNotifKey && newest && !newest.read) toast("إشعار جديد من المدير: " + (newest.text || "").slice(0, 60), "inf", 6000);
+  lastNotifKey = key;
+}
+function openNotifs() {
+  const L = state.notifs;
+  openSheet(`<h5 class="mb-3"><i class="bi bi-bell-fill ms-2" style="color:var(--gold)"></i>إشعارات المدير</h5>
+    ${L.length ? L.map(n => `<div class="nitem ${n.read ? "" : "unread"}">
+      <i class="bi ${n.kind === "plan" ? "bi-calendar-check" : "bi-chat-left-text"}"></i>
+      <div><div class="nt">${esc(n.text)}</div><small>${n.serverTime?.seconds ? new Date(n.serverTime.seconds * 1000).toLocaleString("ar-EG-u-nu-latn") : ""}</small></div></div>`).join("")
+    : `<div class="empty"><i class="bi bi-bell-slash"></i>لا توجد إشعارات بعد</div>`}
+    <button class="btn btn-soft w-100 mt-3" data-close>إغلاق</button>`);
+  markNotifsRead();
+}
 function updateNet() { const n = $("#net"); if (n) { n.textContent = navigator.onLine ? "متصل" : "غير متصل"; n.classList.toggle("off", !navigator.onLine); } }
 window.addEventListener("online", () => { updateNet(); toast("عاد الاتصال. جاري مزامنة الزيارات", "ok"); });
 window.addEventListener("offline", () => { updateNet(); toast("لا يوجد إنترنت. يمكنك تسجيل الزيارات وستتم مزامنتها لاحقًا", "inf", 5000); });
 window.addEventListener("hashchange", () => { tab = (location.hash || "#today").slice(1); renderView(); window.scrollTo(0, 0); });
 subscribe(renderView);
+subscribe(updateBell);
 
 tab = (location.hash || "#today").slice(1);
 watchAuth(

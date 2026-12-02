@@ -1,4 +1,4 @@
-import { state, createRep, updateRep, setRepStatus, resetPin, errText } from "./dash-data.js";
+import { state, createRep, updateRep, setRepStatus, resetPin, deleteRep, sendNote, errText } from "./dash-data.js";
 import { summarize } from "./dash-analytics.js";
 import { $, $$, modal, toast, confirmBox, dataTable, skeleton, locBadge } from "./dash-ui.js";
 import { esc, fmtShortDate, fmtTime, planItems, weekStartOf, addDays, dayKeyOf } from "./shared-utils.js";
@@ -54,7 +54,7 @@ function repDetail(id) {
   const planHtml = ws => {
     const p = state.plans.get(`${id}_${ws}`);
     if (!p) return `<div class="text-secondary small">لا توجد خطة</div>`;
-    return `<div class="mb-2">${p.status === "submitted" ? '<span class="badge-soft b-success">معتمدة</span>' : '<span class="badge-soft b-secondary">مسودة</span>'}</div>` +
+    return `<div class="mb-2">${p.status === "approved" ? '<span class="badge-soft b-success">معتمدة</span>' : p.status === "submitted" ? '<span class="badge-soft b-gold">بانتظار الاعتماد</span>' : '<span class="badge-soft b-secondary">مسودة</span>'}</div>` +
       DAYS.map(d => (p.days?.[d.key] || []).length ? `<div class="small mb-1"><b>${d.name}:</b> ${p.days[d.key].map(x => esc(x.doctorName)).join("، ")}</div>` : "").join("");
   };
   const vs = state.visits.filter(v => v.repId === id).slice(0, 40);
@@ -65,7 +65,9 @@ function repDetail(id) {
     <div class="d-flex flex-wrap gap-2 mb-3">
       <button class="btn btn-soft" id="d-edit"><i class="bi bi-pencil ms-1"></i> تعديل</button>
       <button class="btn btn-soft" id="d-pin"><i class="bi bi-key ms-1"></i> إعادة تعيين PIN</button>
-      <button class="btn ${r.status === "active" ? "btn-soft text-danger" : "btn-navy"}" id="d-stat">${r.status === "active" ? "إيقاف الحساب" : "تفعيل الحساب"}</button></div>
+      <button class="btn ${r.status === "active" ? "btn-soft text-danger" : "btn-navy"}" id="d-stat">${r.status === "active" ? "إيقاف الحساب" : "تفعيل الحساب"}</button>
+      <button class="btn btn-soft" id="d-note"><i class="bi bi-bell ms-1"></i> إرسال ملاحظة</button>
+      <button class="btn btn-soft text-danger" id="d-del"><i class="bi bi-trash ms-1"></i> حذف</button></div>
     <div class="row g-3"><div class="col-md-6"><h6>خطة الأسبوع الحالي</h6>${planHtml(cur)}</div><div class="col-md-6"><h6>خطة الأسبوع القادم</h6>${planHtml(nxt)}</div></div>
     <h6 class="mt-3">سجل الزيارات (آخر ${vs.length})</h6>
     ${vs.length ? `<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>التاريخ</th><th>الطبيب</th><th>النوع</th><th>الموقع</th></tr></thead><tbody>
@@ -73,6 +75,19 @@ function repDetail(id) {
     { size: "modal-lg", onMount: (w, api) => {
       $("#d-edit", w).onclick = () => { api.close(); setTimeout(() => repForm(r), 300); };
       $("#d-stat", w).onclick = async () => { const to = r.status === "active" ? "suspended" : "active"; if (await confirmBox(to === "suspended" ? "إيقاف هذا الحساب؟ لن يستطيع المندوب استخدام التطبيق." : "تفعيل الحساب؟")) { try { await setRepStatus(id, to); api.close(); toast("تم تحديث الحالة", "ok"); } catch (e) { toast(errText(e), "err"); } } };
+      $("#d-note", w).onclick = () => { api.close(); setTimeout(() => modal(`إرسال ملاحظة إلى ${esc(r.name)}`, `
+        <p class="small text-secondary">ستصل الملاحظة إشعارًا فوريًا داخل تطبيق المندوب.</p>
+        <textarea id="nt-t" class="form-control" rows="3" maxlength="500" placeholder="اكتب الملاحظة..."></textarea><div id="nt-msg" class="mt-2"></div>`,
+        { footer: `<button class="btn btn-soft" data-bs-dismiss="modal">إلغاء</button><button class="btn btn-gold px-4" id="nt-ok"><i class="bi bi-send ms-1"></i> إرسال</button>`,
+          onMount: (w3, a3) => $("#nt-ok", w3).onclick = async () => {
+            const b = $("#nt-ok", w3); b.disabled = true;
+            try { await sendNote(r.id, $("#nt-t", w3).value); a3.close(); toast("تم إرسال الملاحظة للمندوب", "ok"); }
+            catch (e) { $("#nt-msg", w3).innerHTML = `<div class="alert alert-danger py-2 mb-0">${esc(errText(e))}</div>`; b.disabled = false; }
+          } }), 300); };
+      $("#d-del", w).onclick = async () => {
+        if (!(await confirmBox(`حذف المندوب ${esc(r.name)} نهائيًا؟ سيفقد الدخول فورًا وتبقى زياراته في السجلات. لا يمكن التراجع.`, "حذف نهائي", true))) return;
+        try { await deleteRep(r); api.close(); toast("تم حذف المندوب", "ok"); } catch (e) { toast(errText(e), "err"); }
+      };
       $("#d-pin", w).onclick = () => { api.close(); setTimeout(() => modal("إعادة تعيين PIN", `<p class="small text-secondary">سيتم إنشاء رقم سري جديد، ويتوقف الرقم القديم فورًا.</p>
         <input id="np" class="form-control pin" inputmode="numeric" maxlength="${PIN_LENGTH}" placeholder="PIN جديد (${PIN_LENGTH} أرقام)"><div id="np-msg" class="mt-2"></div>`,
         { footer: `<button class="btn btn-gold" id="np-ok">تعيين</button>`, onMount: (w2, a2) => $("#np-ok", w2).onclick = async () => {

@@ -18,7 +18,9 @@ export function viewToday(el) {
   const totalDone = doneToday + unplannedToday.length + lateToday.length;
   const p = pct(doneToday, items.length);
   const wk = weekStartOf(today), cur = getPlan(wk);
-  const planNote = !cur ? "لا توجد خطة لهذا الأسبوع بعد." : cur.status === "draft" ? "خطة هذا الأسبوع مسودة ولم تُعتمد بعد." : "";
+  const planNote = !cur ? "لا توجد خطة لهذا الأسبوع بعد."
+    : cur.status === "draft" ? "خطة هذا الأسبوع مسودة ولم تُرسل للمدير بعد."
+    : cur.status === "submitted" ? "خطتك مرسلة وبانتظار اعتماد المدير." : "";
   el.innerHTML = `
     <div class="pcard">
       <div class="d-flex justify-content-between align-items-center mb-2">
@@ -97,7 +99,7 @@ function openVisitSheet(doctor, kind, planDate) {
     <button class="btn btn-gold w-100 mt-3" id="f-save"><i class="bi bi-check2-circle ms-1"></i> تمت الزيارة</button>
     <div class="small text-secondary text-center mt-2">سيُحدَّد موقعك لحظة الضغط فقط، ولا يتم تتبعك بعد ذلك. لا يمكن تعديل الزيارة بعد حفظها.</div>`,
     (sh, close) => {
-      const prod = chipInput($("#f-prod", sh), { placeholder: "اسم المنتج ثم Enter", suggestionsKey: "pt_products" });
+      const prod = chipInput($("#f-prod", sh), { placeholder: "اسم المنتج ثم Enter", suggestionsKey: "pt_products", extra: state.products });
       const samp = chipInput($("#f-samp", sh), { placeholder: "العينة وعددها، مثال: أموكسيسيللين × 3", suggestionsKey: "pt_samples" });
       const btn = $("#f-save", sh), msg = $("#f-msg", sh);
       btn.onclick = async () => {
@@ -141,9 +143,11 @@ export function viewPlan(el) {
       <div class="seg"><button data-w="cur" class="${pv.week === "cur" ? "active" : ""}">هذا الأسبوع</button><button data-w="next" class="${pv.week === "next" ? "active" : ""}">الأسبوع القادم</button></div>
       <div class="d-flex justify-content-between align-items-center mb-2">
         <div class="small text-secondary">من ${esc(fmtShortDate(ws))} إلى ${esc(fmtShortDate(addDays(ws, 5)))} (الجمعة إجازة)</div>
-        ${saved ? (saved.status === "submitted" ? `<span class="badge-soft b-success">معتمدة ومرسلة</span>` : `<span class="badge-soft b-secondary">مسودة</span>`) : `<span class="badge-soft b-secondary">لم تُحفظ</span>`}
+        ${saved ? (saved.status === "approved" ? `<span class="badge-soft b-success">معتمدة من المدير</span>` : saved.status === "submitted" ? `<span class="badge-soft b-gold">بانتظار اعتماد المدير</span>` : `<span class="badge-soft b-secondary">مسودة</span>`) : `<span class="badge-soft b-secondary">لم تُحفظ</span>`}
       </div>
-      ${locked ? `<div class="alert alert-warning py-2 small">الخطة معتمدة ولا يمكن تعديلها. اطلب من المدير إعادة فتحها إذا احتجت تعديلًا.</div>` : ""}
+      ${locked ? (saved.status === "approved"
+        ? `<div class="alert alert-success py-2 small"><i class="bi bi-check-circle-fill ms-1"></i> خطتك معتمدة من المدير. نفّذها كما هي، واطلب منه إعادة الفتح إذا احتجت تعديلًا.</div>`
+        : `<div class="alert alert-warning py-2 small">أرسلت خطتك وهي بانتظار اعتماد المدير. لا يمكن تعديلها الآن.</div>`) : ""}
       <div class="daytabs">${DAYS.map((d, i) => `<button class="daytab ${pv.day === d.key ? "active" : ""}" data-d="${d.key}">${d.name}<small>${esc(fmtShortDate(planDayKey(ws, i)))} <span class="cnt">${pv.days[d.key].length}</span></small></button>`).join("")}</div>
       <div class="d-flex justify-content-between align-items-center mb-2"><b style="color:var(--navy)">زيارات ${DAYS.find(d => d.key === pv.day).name}</b><span class="badge-soft b-navy">${list.length} زيارة</span></div>
       <div id="pl-list">${list.length ? list.map((x, i) => `<div class="vitem"><div class="av">${i + 1}</div>
@@ -154,7 +158,7 @@ export function viewPlan(el) {
       ${locked ? "" : `<button class="btn btn-navy w-100 mt-2" id="pl-add"><i class="bi bi-plus-lg ms-1"></i> إضافة طبيب لهذا اليوم</button>`}
     </div>
     ${locked ? "" : `<div class="d-flex gap-2"><button class="btn btn-soft flex-fill py-3" id="pl-draft">حفظ كمسودة</button>
-      <button class="btn btn-gold flex-fill py-3" id="pl-submit"><i class="bi bi-send ms-1"></i> اعتماد وإرسال (${total})</button></div>`}`;
+      <button class="btn btn-gold flex-fill py-3" id="pl-submit"><i class="bi bi-send ms-1"></i> إرسال للاعتماد (${total})</button></div>`}`;
   const redraw = () => viewPlan(el);
   $$(".seg button", el).forEach(b => b.onclick = () => { if (pv.dirty && !confirm("لديك تعديلات غير محفوظة. تجاهلها؟")) return; pv.week = b.dataset.w; pv.days = null; pv.dirty = false; redraw(); });
   $$(".daytab", el).forEach(b => b.onclick = () => { pv.day = b.dataset.d; redraw(); });
@@ -177,10 +181,10 @@ export function viewPlan(el) {
   });
   const doSave = async submit => {
     if (submit) {
-      if (!total) return toast("أضف زيارة واحدة على الأقل قبل الاعتماد", "err");
-      if (!(await confirmBox("بعد الاعتماد سترسل الخطة للمدير ولن تستطيع تعديلها. متابعة؟", "اعتماد وإرسال"))) return;
+      if (!total) return toast("أضف زيارة واحدة على الأقل قبل الإرسال", "err");
+      if (!(await confirmBox("ستُرسل الخطة للمدير ليعتمدها، ولن تستطيع تعديلها حتى يعتمدها أو يعيد فتحها. متابعة؟", "إرسال للاعتماد"))) return;
     }
-    try { await savePlan(ws, pv.days, submit); pv.dirty = false; pv.days = null; toast(submit ? "تم اعتماد الخطة وإرسالها للمدير" : "تم حفظ المسودة", "ok"); }
+    try { await savePlan(ws, pv.days, submit); pv.dirty = false; pv.days = null; toast(submit ? "تم إرسال الخطة للمدير للاعتماد" : "تم حفظ المسودة", "ok"); }
     catch (e) { toast(authErrorText(e), "err"); }
   };
   $("#pl-draft", el).onclick = () => doSave(false);
