@@ -14,7 +14,7 @@ const PAGES = {
   overview: [overview, "bi-speedometer2"], reps: [reps, "bi-people"], doctors: [doctors, "bi-person-vcard"], plans: [plans, "bi-calendar-week"],
   visits: [visits, "bi-clipboard2-check"], map: [map, "bi-map"], reports: [reports, "bi-file-earmark-bar-graph"], settings: [settings, "bi-gear"]
 };
-let current = "overview", signedIn = false, timer = null, active = null;
+let current = "overview", signedIn = false, timer = null, active = null, watch = null;
 
 function renderLogin(err = "") {
   $("#app").innerHTML = `<div class="login-wrap"><form class="login-card" id="lf"><div class="login-logo mx-auto mb-3">PT</div>
@@ -51,6 +51,17 @@ function go() {
   $$(".nl").forEach(a => a.classList.toggle("active", a.dataset.k === current));
   $("#ttl").textContent = page.title;
   page.render($("#page"));
+  showHealth();
+  clearTimeout(watch);
+  watch = setTimeout(() => { const pg = $("#page"); if (pg && pg.querySelector(".skel")) pg.insertAdjacentHTML("afterbegin", `<div class="alert alert-warning">البيانات لم تصل بعد. تأكد من الإنترنت ومن نشر قواعد Firestore. إن استمرت المشكلة أرسل لقطة شاشة لهذه الصفحة.</div>`); }, 9000);
+}
+function showHealth() {
+  const pg = $("#page"); if (!pg) return;
+  const errs = Object.entries(state.errors || {});
+  pg.querySelector("#health")?.remove();
+  if (!errs.length) return;
+  const hint = errs.some(([, c]) => String(c).includes("permission")) ? "السبب غالبًا قواعد Firestore أو مستند المدير: تأكد أنك نشرت ملف firestore.rules كاملًا، وأن مستند profiles الخاص بالمدير موجود وقيمة الحقل role فيه هي manager بالضبط (حروف إنجليزية صغيرة، بدون مسافات)." : "تأكد من الإنترنت ثم أعد تحميل الصفحة.";
+  pg.insertAdjacentHTML("afterbegin", `<div class="alert alert-danger" id="health"><b>تعذر تحميل بعض البيانات:</b> ${errs.map(([k, c]) => `${esc(k)} (${esc(String(c))})`).join("، ")}<br><small>${hint}</small></div>`);
 }
 window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
 // تحديث حي للصفحة عند وصول بيانات جديدة (بدون إزعاج أثناء الكتابة)

@@ -6,7 +6,7 @@ import {
 import { normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems } from "./shared-utils.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 
-export const state = { uid: null, me: null, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], ready: {}, cacheFrom: null, unsubs: [] };
+export const state = { uid: null, me: null, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], ready: {}, cacheFrom: null, unsubs: [], errors: {} };
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 const notify = () => subs.forEach(f => f());
@@ -29,9 +29,12 @@ export function watchAuth(onUser, onNone, onError) {
     if (!u) { stop(); return onNone(); }
     try {
       const p = await getDoc(doc(db, "profiles", u.uid));
-      if (!p.exists() || p.data().role !== "manager") {
+      const role = p.exists() ? String(p.data().role ?? "").trim().toLowerCase() : "";
+      if (!p.exists() || role !== "manager") {
         await signOut(auth);
-        throw new Error(p.exists() ? "هذا الحساب ليس مدير. استخدم تطبيق المندوب." : "هذا الحساب غير مسجّل كمدير. راجع خطوة إنشاء حساب المدير في README.");
+        throw new Error(p.exists()
+          ? `الحساب ${u.email} له مستند profiles لكن حقل role قيمته "${p.data().role ?? "فارغ"}" وليس manager. صحّح القيمة إلى manager.`
+          : `الحساب ${u.email} (UID: ${u.uid}) ليس له مستند في مجموعة profiles. أنشئ مستندًا معرّفه (Document ID) هو هذا الـ UID بالضبط، وبه الحقل role = manager.`);
       }
       state.uid = u.uid; state.me = { email: u.email, name: p.data().name || "المدير" };
       start(); onUser(state.me);
@@ -43,17 +46,17 @@ export function watchAuth(onUser, onNone, onError) {
 function start() {
   stop();
   const today = dayKeyOf(); state.cacheFrom = addDays(today, -62);
-  const mark = k => { state.ready[k] = true; notify(); };
-  const err = e => console.error(e);
+  const mark = k => { state.ready[k] = true; delete state.errors[k]; notify(); };
+  const err = k => e => { console.error(k, e); state.errors[k] = e.code || e.message || "error"; state.ready[k] = true; notify(); };
   const opt = { includeMetadataChanges: false };
-  state.unsubs.push(onSnapshot(collection(db, "users"), s => { state.reps = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("reps"); }, err));
-  state.unsubs.push(onSnapshot(collection(db, "doctors"), s => { state.doctors = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("doctors"); }, err));
-  state.unsubs.push(onSnapshot(query(collection(db, "plans"), where("weekStart", ">=", addDays(today, -70))), s => { state.plans = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("plans"); }, err));
+  state.unsubs.push(onSnapshot(collection(db, "users"), s => { state.reps = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("reps"); }, err("users")));
+  state.unsubs.push(onSnapshot(collection(db, "doctors"), s => { state.doctors = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("doctors"); }, err("doctors")));
+  state.unsubs.push(onSnapshot(query(collection(db, "plans"), where("weekStart", ">=", addDays(today, -70))), s => { state.plans = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("plans"); }, err("plans")));
   state.unsubs.push(onSnapshot(query(collection(db, "visits"), where("dayKey", ">=", state.cacheFrom)), s => {
     state.visits = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || "")); mark("visits");
-  }, err));
+  }, err("visits")));
 }
-function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.ready = {}; state.reps = new Map(); state.doctors = new Map(); state.plans = new Map(); state.visits = []; }
+function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.ready = {}; state.errors = {}; state.reps = new Map(); state.doctors = new Map(); state.plans = new Map(); state.visits = []; }
 
 // زيارات فترة أقدم من الكاش
 export async function visitsRange(from, to) {

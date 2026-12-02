@@ -68,7 +68,7 @@ service cloud.firestore {
       allow create: if isRep()
         && request.resource.data.repId == repId()
         && request.resource.data.serverTime == request.time
-        && isStr(request.resource.data.notes, 2000)
+        && request.resource.data.notes is string && request.resource.data.notes.size() <= 2000
         && request.resource.data.lat is number && request.resource.data.lng is number
         && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
         && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
