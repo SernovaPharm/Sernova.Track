@@ -3,10 +3,16 @@ import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, onSnapshot, writeBatch, serverTimestamp,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, getAuth, initializeApp, deleteApp
 } from "./shared-fb.js";
-import { normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems } from "./shared-utils.js";
+import { normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems, S, validDayKey } from "./shared-utils.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 
 export const state = { uid: null, me: null, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], ready: {}, cacheFrom: null, unsubs: [], errors: {} };
+
+// توحيد الوثائق القديمة/الناقصة حتى لا يكسر حقل مفقود العرض
+const normRep = (id, x) => ({ id, ...x, name: S(x.name), code: S(x.code), area: S(x.area), phone: S(x.phone), email: S(x.email), status: S(x.status) });
+const normDoc = (id, x) => ({ id, ...x, name: S(x.name), area: S(x.area), specialty: S(x.specialty), phone: S(x.phone), address: S(x.address), repId: S(x.repId) });
+const normPlan = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), weekStart: validDayKey(x.weekStart) ? x.weekStart : "", status: S(x.status), days: x.days && typeof x.days === "object" ? x.days : {} });
+const normVisit = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), doctorName: S(x.doctorName), doctorId: S(x.doctorId), area: S(x.area), dayKey: S(x.dayKey), deviceTime: S(x.deviceTime), planDate: S(x.planDate), locationStatus: S(x.locationStatus), kind: S(x.kind), notes: S(x.notes) });
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 const notify = () => subs.forEach(f => f());
@@ -49,11 +55,11 @@ function start() {
   const mark = k => { state.ready[k] = true; delete state.errors[k]; notify(); };
   const err = k => e => { console.error(k, e); state.errors[k] = e.code || e.message || "error"; state.ready[k] = true; notify(); };
   const opt = { includeMetadataChanges: false };
-  state.unsubs.push(onSnapshot(collection(db, "users"), s => { state.reps = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("reps"); }, err("users")));
-  state.unsubs.push(onSnapshot(collection(db, "doctors"), s => { state.doctors = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("doctors"); }, err("doctors")));
-  state.unsubs.push(onSnapshot(query(collection(db, "plans"), where("weekStart", ">=", addDays(today, -70))), s => { state.plans = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); mark("plans"); }, err("plans")));
+  state.unsubs.push(onSnapshot(collection(db, "users"), s => { state.reps = new Map(s.docs.map(d => [d.id, normRep(d.id, d.data())])); mark("reps"); }, err("users")));
+  state.unsubs.push(onSnapshot(collection(db, "doctors"), s => { state.doctors = new Map(s.docs.map(d => [d.id, normDoc(d.id, d.data())])); mark("doctors"); }, err("doctors")));
+  state.unsubs.push(onSnapshot(query(collection(db, "plans"), where("weekStart", ">=", addDays(today, -70))), s => { state.plans = new Map(s.docs.map(d => [d.id, normPlan(d.id, d.data())])); mark("plans"); }, err("plans")));
   state.unsubs.push(onSnapshot(query(collection(db, "visits"), where("dayKey", ">=", state.cacheFrom)), s => {
-    state.visits = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || "")); mark("visits");
+    state.visits = s.docs.map(d => normVisit(d.id, d.data())).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || "")); mark("visits");
   }, err("visits")));
 }
 function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.ready = {}; state.errors = {}; state.reps = new Map(); state.doctors = new Map(); state.plans = new Map(); state.visits = []; }
@@ -62,11 +68,11 @@ function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.ready
 export async function visitsRange(from, to) {
   if (from >= state.cacheFrom) return state.visits.filter(v => v.dayKey >= from && v.dayKey <= to);
   const s = await getDocs(query(collection(db, "visits"), where("dayKey", ">=", from), where("dayKey", "<=", to)));
-  return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
+  return s.docs.map(d => normVisit(d.id, d.data())).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
 }
 export async function plansRange(from, to) {
   const s = await getDocs(query(collection(db, "plans"), where("weekStart", ">=", addDays(from, -6)), where("weekStart", "<=", to)));
-  return new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }]));
+  return new Map(s.docs.map(d => [d.id, normPlan(d.id, d.data())]));
 }
 
 export function log(action, details = {}) {

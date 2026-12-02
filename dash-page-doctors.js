@@ -1,6 +1,6 @@
 import { state, saveDoctor, deleteDoctor, resetRefLocation, importDoctors, errText } from "./dash-data.js";
 import { $, $$, modal, toast, confirmBox, dataTable, skeleton, exportXlsx } from "./dash-ui.js";
-import { esc, normText, fmtShortDate, toDate, parseDoctorRows, DOCTOR_TEMPLATE_HEADERS, dayKeyOf } from "./shared-utils.js";
+import { esc, normText, fmtShortDate, toDate, parseDoctorRows, DOCTOR_TEMPLATE_HEADERS, dayKeyOf, S } from "./shared-utils.js";
 import { repsList, areasList, isReady } from "./dash-common.js";
 
 const q = { text: "", area: "", rep: "" };
@@ -20,7 +20,7 @@ export default {
     const draw = () => {
       const t = normText(q.text);
       const rows = [...state.doctors.values()].filter(d => (!t || normText(d.name).includes(t)) && (!q.area || d.area === q.area) &&
-        (!q.rep || (q.rep === "_none" ? !d.repId : d.repId === q.rep))).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+        (!q.rep || (q.rep === "_none" ? !d.repId : d.repId === q.rep))).sort((a, b) => S(a.name).localeCompare(S(b.name), "ar"));
       dataTable($("#d-tbl", host), [
         { t: "الطبيب", render: d => `<b>${esc(d.name)}</b>`, val: d => d.name },
         { t: "التخصص", render: d => esc(d.specialty || "—"), val: d => d.specialty || "" },

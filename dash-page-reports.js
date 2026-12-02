@@ -1,7 +1,7 @@
 import { state, visitsRange, plansRange } from "./dash-data.js";
 import { plannedIn, doneKeySet, isDone, dateRange, summarize, byRep } from "./dash-analytics.js";
 import { $, dataTable, exportXlsx, skeleton, empty } from "./dash-ui.js";
-import { esc, fmtShortDate, fmtTime, fmtDist, weekStartOf, addDays, pct, toDate } from "./shared-utils.js";
+import { esc, fmtShortDate, fmtTime, fmtDist, weekStartOf, addDays, pct, toDate, S } from "./shared-utils.js";
 import { LOC_STATUS, VISIT_KIND } from "./shared-constants.js";
 import { repsList, areasList, today, isReady } from "./dash-common.js";
 
@@ -57,7 +57,7 @@ async function build() {
       const done = doneKeySet(vsAll), items = plannedIn(plans, from, to, f);
       const vOf = new Map(); vsAll.forEach(v => { if (v.planDate) vOf.set(v.repId + "|" + v.planDate + "|" + v.doctorId, v); });
       return { from, to, parts: [{ name: "المخطط والمنفذ", headers: ["تاريخ الخطة", "المندوب", "الطبيب", "المنطقة", "الحالة", "وقت التنفيذ", "حالة الموقع"],
-        rows: items.sort((a, b) => a.dayKey.localeCompare(b.dayKey)).map(i => { const v = vOf.get(i.repId + "|" + i.dayKey + "|" + i.doctorId); return [i.dayKey, i.repName, i.doctorName, i.area, v ? (v.kind === "late" ? "نُفذت متأخرة" : "نُفذت") : i.dayKey < t ? "لم تنفذ (متأخرة)" : i.dayKey === t ? "اليوم" : "قادمة", v ? fmtTime(v.deviceTime) : "—", v ? LOC_STATUS[v.locationStatus]?.label : "—"]; }) },
+        rows: items.sort((a, b) => S(a.dayKey).localeCompare(S(b.dayKey))).map(i => { const v = vOf.get(i.repId + "|" + i.dayKey + "|" + i.doctorId); return [i.dayKey, i.repName, i.doctorName, i.area, v ? (v.kind === "late" ? "نُفذت متأخرة" : "نُفذت") : i.dayKey < t ? "لم تنفذ (متأخرة)" : i.dayKey === t ? "اليوم" : "قادمة", v ? fmtTime(v.deviceTime) : "—", v ? LOC_STATUS[v.locationStatus]?.label : "—"]; }) },
         { name: "ملخص المناديب", headers: RSH, rows: repSummary() }] };
     }
   }

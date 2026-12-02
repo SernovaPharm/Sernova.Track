@@ -1,7 +1,7 @@
 import { state, subscribe, getPlan, savePlan, saveDoctor, removeDoctor, saveVisit, overdueItems, todayItems, visitedSet, changePin, logout, authErrorText } from "./rep-data.js";
 import { getValidPosition } from "./rep-gps.js";
 import { $, $$, toast, openSheet, confirmBox, skeleton, empty, locBadge, chipInput } from "./rep-ui.js";
-import { esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek } from "./shared-utils.js";
+import { esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
 import { DAYS, VISIT_KIND, MATCH_RADIUS_M, PIN_LENGTH } from "./shared-constants.js";
 
 let installEvt = null;
@@ -59,7 +59,7 @@ function itemRow(it, isDone, late) {
 
 /* ============ اختيار طبيب (للزيارة غير المخططة / الخطة) ============ */
 function pickDoctorSheet(onPick, { title = "اختر الطبيب", exclude = new Set(), marks = {} } = {}) {
-  const areas = [...new Set([...state.doctors.values()].map(d => d.area))].sort();
+  const areas = [...new Set([...state.doctors.values()].map(d => S(d.area)).filter(Boolean))].sort();
   openSheet(`<h5 class="fw-bold mb-3" style="color:var(--navy)">${title}</h5>
     <div class="row g-2 mb-2"><div class="col-8"><input id="pk-q" class="form-control" placeholder="بحث بالاسم..."></div>
     <div class="col-4"><select id="pk-a" class="form-select"><option value="">كل المناطق</option>${areas.map(a => `<option>${esc(a)}</option>`).join("")}</select></div></div>
@@ -67,7 +67,7 @@ function pickDoctorSheet(onPick, { title = "اختر الطبيب", exclude = ne
     const draw = () => {
       const q = normText($("#pk-q", sh).value), a = $("#pk-a", sh).value;
       const list = [...state.doctors.values()].filter(d => (!a || d.area === a) && (!q || normText(d.name).includes(q)) && !exclude.has(d.id))
-        .sort((x, y) => x.name.localeCompare(y.name, "ar")).slice(0, 80);
+        .sort((x, y) => S(x.name).localeCompare(S(y.name), "ar")).slice(0, 80);
       $("#pk-list", sh).innerHTML = list.length ? list.map(d => `<button class="vitem" data-id="${esc(d.id)}"><div class="av"><i class="bi bi-person"></i></div>
         <div class="t"><b>${esc(d.name)}</b><small>${esc(d.specialty || "")} ${d.specialty ? "·" : ""} ${esc(d.area)}</small></div>${marks[d.id] ? `<span class="warn-dup">${marks[d.id]}</span>` : ""}</button>`).join("")
         : empty("bi-search", state.doctors.size ? "لا نتائج" : "أضف أطباء من تبويب الأطباء أولًا");
@@ -195,7 +195,7 @@ export function viewDoctors(el) {
     <button class="btn btn-gold" id="d-add" style="white-space:nowrap"><i class="bi bi-plus-lg"></i> طبيب</button></div><div id="dlist"></div></div>`;
   const draw = () => {
     const q = normText(dv.q);
-    const L = [...state.doctors.values()].filter(d => !q || normText(d.name).includes(q) || normText(d.area).includes(q)).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+    const L = [...state.doctors.values()].filter(d => !q || normText(d.name).includes(q) || normText(d.area).includes(q)).sort((a, b) => S(a.name).localeCompare(S(b.name), "ar"));
     $("#dlist", el).innerHTML = (L.length ? `<div class="small text-secondary mb-2">${L.length} طبيب</div>` : "") + (L.length ? L.map(d => `<button class="vitem" data-id="${esc(d.id)}"><div class="av"><i class="bi bi-person-badge"></i></div>
       <div class="t"><b>${esc(d.name)}</b><small>${esc(d.specialty || "")} ${d.specialty ? "·" : ""} ${esc(d.area)}</small></div>
       ${d.refLocation ? '<span class="badge-soft b-gold"><i class="bi bi-pin-map"></i> مرجعي</span>' : ""}</button>`).join("") : empty("bi-people", "لا يوجد أطباء. أضف طبيبك الأول"));

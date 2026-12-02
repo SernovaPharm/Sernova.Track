@@ -53,16 +53,20 @@ export function evalLocation(pos, ref, radius) {
 /* ---------- التواريخ (السبت أول الأسبوع) ---------- */
 const p2 = n => String(n).padStart(2, "0");
 export function dayKeyOf(d = new Date()) { return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }
+// قيمة نصية آمنة من أي نوع (لوثائق قديمة ناقصة الحقول)
+export const S = v => (typeof v === "string" ? v : v == null ? "" : String(v));
+const DAYKEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const validDayKey = k => typeof k === "string" && DAYKEY_RE.test(k);
 export function parseDayKey(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 12); }
 export function addDays(k, n) { const d = parseDayKey(k); d.setDate(d.getDate() + n); return dayKeyOf(d); }
 export function weekStartOf(k = dayKeyOf()) {
   const d = parseDayKey(k); return addDays(k, -((d.getDay() + 1) % 7)); // السبت=6 → 0
 }
-export function dayIndexInWeek(k) { return (parseDayKey(k).getDay() + 1) % 7; } // 0..6 (6=الجمعة)
+export function dayIndexInWeek(k) { if (!validDayKey(k)) return 0; return (parseDayKey(k).getDay() + 1) % 7; } // 0..6 (6=الجمعة)
 export function planDayKey(weekStart, i) { return addDays(weekStart, i); }
 const AR = "ar-EG-u-nu-latn";
-export function fmtDate(k) { return parseDayKey(k).toLocaleDateString(AR, { weekday: "long", day: "numeric", month: "long" }); }
-export function fmtShortDate(k) { return parseDayKey(k).toLocaleDateString(AR, { day: "numeric", month: "short" }); }
+export function fmtDate(k) { if (!validDayKey(k)) return "—"; return parseDayKey(k).toLocaleDateString(AR, { weekday: "long", day: "numeric", month: "long" }); }
+export function fmtShortDate(k) { if (!validDayKey(k)) return "—"; return parseDayKey(k).toLocaleDateString(AR, { day: "numeric", month: "short" }); }
 export function fmtTime(ts) {
   const d = toDate(ts); return d ? d.toLocaleTimeString(AR, { hour: "2-digit", minute: "2-digit" }) : "—";
 }
@@ -78,10 +82,10 @@ export function isoNow() { return new Date().toISOString(); }
 /* ---------- الخطط ---------- */
 // يحوّل خطة إلى عناصر مسطّحة: [{dayKey, doctorId, doctorName, area, specialty, order}]
 export function planItems(plan) {
-  if (!plan || !plan.days) return [];
+  if (!plan || !plan.days || !validDayKey(plan.weekStart)) return [];
   const out = [];
   DAYS.forEach((d, i) => {
-    (plan.days[d.key] || []).forEach((it, order) => out.push({ ...it, dayKey: planDayKey(plan.weekStart, i), order, planId: plan.id }));
+    (Array.isArray(plan.days[d.key]) ? plan.days[d.key] : []).forEach((it, order) => out.push({ ...it, dayKey: planDayKey(plan.weekStart, i), order, planId: plan.id }));
   });
   return out;
 }

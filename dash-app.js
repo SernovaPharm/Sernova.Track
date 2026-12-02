@@ -50,7 +50,11 @@ function go() {
   active = page;
   $$(".nl").forEach(a => a.classList.toggle("active", a.dataset.k === current));
   $("#ttl").textContent = page.title;
-  page.render($("#page"));
+  try { page.render($("#page")); } catch (e) {
+    console.error(e);
+    const pg = $("#page");
+    if (pg) pg.innerHTML = `<div class="alert alert-danger"><b>حدث خطأ أثناء عرض هذه الصفحة.</b><br><small>${esc(e && e.message || String(e))}</small></div>`;
+  }
   showHealth();
   clearTimeout(watch);
   watch = setTimeout(() => { const pg = $("#page"); if (pg && pg.querySelector(".skel")) pg.insertAdjacentHTML("afterbegin", `<div class="alert alert-warning">البيانات لم تصل بعد. تأكد من الإنترنت ومن نشر قواعد Firestore. إن استمرت المشكلة أرسل لقطة شاشة لهذه الصفحة.</div>`); }, 9000);
