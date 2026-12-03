@@ -76,6 +76,7 @@ const charts = new Map();
 export function chart(id, cfg) {
   const c = document.getElementById(id); if (!c) return;
   if (charts.get(id)) charts.get(id).destroy();
+  { const dk = document.documentElement.dataset.theme === "dark"; Chart.defaults.color = dk ? "#93A2B8" : "#6B7686"; Chart.defaults.borderColor = dk ? "#22314A" : "#E9EDF3"; }
   Chart.defaults.font.family = "Cairo"; Chart.defaults.locale = "ar-EG-u-nu-latn";
   charts.set(id, new Chart(c, { ...cfg, options: { responsive: true, maintainAspectRatio: false, ...(cfg.options || {}) } }));
 }

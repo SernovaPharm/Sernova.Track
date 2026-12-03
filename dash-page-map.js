@@ -1,7 +1,7 @@
 import { state, visitsRange } from "./dash-data.js";
 import { visitsIn, doneKeySet } from "./dash-analytics.js";
 import { $, filterBar, bindFilters, skeleton } from "./dash-ui.js";
-import { esc, fmtShortDate, fmtTime, fmtDist, weekStartOf, planItems, pct } from "./shared-utils.js";
+import { esc, fmtShortDate, fmtTime, fmtDist, haversine, weekStartOf, planItems, pct } from "./shared-utils.js";
 import { VISIT_KIND, LOC_STATUS } from "./shared-constants.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
 import { visitDetail } from "./dash-visitdetail.js";
@@ -48,7 +48,7 @@ export default {
     const my = ++token;
     if (map) { map.remove(); map = null; }
     map = L.map("map").setView([27.2579, 33.8116], 6);
-    const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" });
+    const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", className: "tl-osm" });
     const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "© Esri" });
     const satLabels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 });
     const hybrid = L.layerGroup([sat, satLabels]);
@@ -91,10 +91,27 @@ export default {
       m.on("popupopen", e => { const a = e.popup.getElement().querySelector("[data-vid]"); if (a) a.onclick = ev => { ev.preventDefault(); visitDetail(v); }; });
     });
 
-    // مسار المندوب المحدد (خط يربط زياراته بترتيب الوقت)
+    // مسار كل مندوب في كل يوم: خط يربط زياراته بترتيب الوقت، مع نقطة في المنتصف تبيّن المسافة بين الزيارتين
+    {
+      const groups = new Map();
+      shown.forEach(v => { const k = v.repId + "|" + (v.dayKey || ""); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(v); });
+      groups.forEach(arr => {
+        arr.sort((a, b) => (a.deviceTime || "").localeCompare(b.deviceTime || ""));
+        const col = colorOf(arr[0].repId);
+        for (let i = 1; i < arr.length; i++) {
+          const a = arr[i - 1], b = arr[i];
+          L.polyline([[a.lat, a.lng], [b.lat, b.lng]], { color: "#ffffff", weight: focusRep ? 7 : 5, opacity: .55 }).addTo(map);
+          L.polyline([[a.lat, a.lng], [b.lat, b.lng]], { color: col, weight: focusRep ? 4 : 3, opacity: .95, dashArray: "8 8" }).addTo(map);
+          const d = haversine(a.lat, a.lng, b.lat, b.lng), mid = [(a.lat + b.lat) / 2, (a.lng + b.lng) / 2];
+          L.circleMarker(mid, { radius: 5, color: "#fff", weight: 1.5, fillColor: col, fillOpacity: 1 }).addTo(map)
+            .bindTooltip(`${esc(a.doctorName)} ← ${esc(b.doctorName)}: ${fmtDist(d)} · ${fmtTime(a.deviceTime)} إلى ${fmtTime(b.deviceTime)}`, { direction: "top" });
+        }
+      });
+    }
+
+    // ترقيم زيارات المندوب المحدد
     if (focusRep) {
       const route = shown.slice().sort((a, b) => (a.deviceTime || "").localeCompare(b.deviceTime || ""));
-      if (route.length > 1) L.polyline(route.map(v => [v.lat, v.lng]), { color: colorOf(focusRep), weight: 3, opacity: .7, dashArray: "6 8" }).addTo(map);
       route.forEach((v, i) => {
         const mk = L.marker([v.lat, v.lng], { icon: L.divIcon({ className: "gpin", html: `<div class="gpin-b" style="background:${colorOf(focusRep)};display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);color:#fff;font-weight:800;font-size:.7rem;position:relative;z-index:2">${i + 1}</span></div>`, iconSize: [22, 32], iconAnchor: [11, 30] }), zIndexOffset: 600 }).addTo(map);
         mk.bindTooltip(`${i + 1}. ${esc(v.doctorName)}`, { direction: "top", offset: [0, -30] });

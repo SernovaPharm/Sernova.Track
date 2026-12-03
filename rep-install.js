@@ -22,6 +22,7 @@ function show() {
   const ios = !evt;
   bar.innerHTML = `<div class="t"><b>ثبّت التطبيق على موبايلك</b>${ios ? "من زرار المشاركة في المتصفح اختار «إضافة إلى الشاشة الرئيسية»" : "يفتح بسرعة من الشاشة الرئيسية زي أي تطبيق"}</div>${ios ? "" : '<button class="go" id="inst-go">تثبيت</button>'}<button class="x" id="inst-x" aria-label="إغلاق">✕</button>`;
   document.body.appendChild(bar);
+  if (document.querySelector(".bnav")) bar.style.bottom = "calc(86px + env(safe-area-inset-bottom))";
   bar.querySelector("#inst-x").onclick = () => { sessionStorage.setItem("inst-dismissed", "1"); hide(); };
   const go = bar.querySelector("#inst-go");
   if (go) go.onclick = async () => {

@@ -6,10 +6,12 @@ service cloud.firestore {
     function profPath() { return /databases/$(database)/documents/profiles/$(request.auth.uid); }
     function hasProf() { return signedIn() && exists(profPath()); }
     function prof() { return get(profPath()).data; }
-    function isManager() { return hasProf() && prof().role == 'manager'; }
+    // الدور يُقارَن بعد إزالة المسافات وتوحيد الحروف، مثل فحص التطبيق تمامًا
+    function role() { return prof().role is string ? prof().role.trim().lower() : ''; }
+    function isManager() { return hasProf() && role() == 'manager'; }
     function repId() { return prof().repId; }
     function isRep() {
-      return hasProf() && prof().role == 'rep'
+      return hasProf() && role() == 'rep'
         && get(/databases/$(database)/documents/users/$(prof().repId)).data.status == 'active';
     }
     function isStr(v, mx) { return v is string && v.size() > 0 && v.size() <= mx; }

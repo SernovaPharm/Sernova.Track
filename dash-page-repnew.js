@@ -24,7 +24,7 @@ export default {
         <div id="rf-msg" class="mt-3"></div>
         <div class="d-flex gap-2 mt-4"><button class="btn btn-gold px-4" id="rf-ok"><i class="bi bi-check2 ms-1"></i> ${r ? "حفظ التعديلات" : "حفظ وإنشاء الحساب"}</button><a class="btn btn-soft" href="${back}">إلغاء</a></div></div></div>
       <div class="col-lg-4"><div class="card-x text-center">${r ? repAvatar(r, 84) : '<span class="avatar-fb" style="width:84px;height:84px;font-size:2rem"><i class="bi bi-person-plus"></i></span>'}
-        <div class="fw-bold mt-3" style="color:var(--navy)">${r ? esc(r.name) : "مندوب جديد"}</div>
+        <div class="fw-bold mt-3" style="color:var(--title)">${r ? esc(r.name) : "مندوب جديد"}</div>
         <p class="small text-secondary mt-2 mb-0">${r ? "الصورة الشخصية يضيفها المندوب من قائمته داخل التطبيق." : "بعد الحفظ تسلّم المندوب الكود والـ PIN. يستطيع إضافة صورته بنفسه من التطبيق."}</p></div></div></div>`;
     $("#rf-ok", host).onclick = async () => {
       const b = $("#rf-ok", host), v = k => $("#" + k, host)?.value || ""; b.disabled = true;

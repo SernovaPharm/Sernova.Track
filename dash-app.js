@@ -1,3 +1,4 @@
+import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
 import { watchAuth, login, logout, errText, state, subscribe, initBranding } from "./dash-data.js";
 import { $, $$, toast } from "./dash-ui.js";
 import { esc } from "./shared-utils.js";
@@ -23,7 +24,7 @@ let lastRaw = "", current = "overview", signedIn = false, timer = null, active =
 function renderLogin(err = "") {
   const mark = brandMark(state.branding, "login-logo login-logo-img mx-auto mb-3") || `<div class="login-logo mx-auto mb-3">PT</div>`;
   $("#app").innerHTML = `<div class="login-wrap"><form class="login-card" id="lf"><span id="brand-mark">${mark}</span>
-    <h4 class="text-center fw-bold" style="color:var(--navy)" id="brand-name">${esc(state.branding.name)}</h4><p class="text-center text-secondary mb-4">لوحة تحكم المدير</p>
+    <h4 class="text-center fw-bold" style="color:var(--title)" id="brand-name">${esc(state.branding.name)}</h4><p class="text-center text-secondary mb-4">لوحة تحكم المدير</p>
     <label class="form-label fw-bold">البريد الإلكتروني</label><input id="l-e" type="email" class="form-control mb-3" autocomplete="username" required>
     <label class="form-label fw-bold">كلمة المرور</label><input id="l-p" type="password" class="form-control mb-3" autocomplete="current-password" required>
     <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}</div>
@@ -38,10 +39,11 @@ function renderShell() {
   const smark = brandMark(state.branding, "logo brand-img") || `<div class="logo">PT</div>`;
   $("#app").innerHTML = `<aside class="side" id="side"><div class="brand" id="side-brand">${smark}${esc(state.branding.name)}</div>
     <nav>${Object.entries(PAGES).map(([k, [p, ic]]) => `<a class="nl" href="#/${k}" data-k="${k}"><i class="bi ${ic}"></i>${p.title}</a>`).join("")}</nav>
-    <div class="foot"><div class="small mb-2 text-truncate">${esc(state.me.email)}</div><button class="btn btn-soft w-100 btn-sm" id="out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button></div></aside>
+    <div class="foot">${themeSegHtml()}<div class="small mb-2 text-truncate">${esc(state.me.email)}</div><button class="btn btn-soft w-100 btn-sm" id="out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button></div></aside>
     <div class="backdrop" id="bd"></div>
     <div class="main"><div class="tb"><button class="btn btn-soft d-lg-none" id="burger"><i class="bi bi-list"></i></button><h4 id="ttl"></h4><div class="tb-sp"></div><span class="tb-date"><i class="bi bi-calendar3 ms-1"></i>${esc(new Date().toLocaleDateString("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long" }))}</span></div><div class="page" id="page"></div></div>`;
   $("#out").onclick = logout;
+  bindThemeSeg($(".side .foot"));
   $("#burger").onclick = () => { $("#side").classList.add("open"); $("#bd").classList.add("show"); };
   $("#bd").onclick = closeSide;
   $$(".nl").forEach(a => a.onclick = closeSide);
@@ -75,6 +77,7 @@ function showHealth() {
   const hint = errs.some(([, c]) => String(c).includes("permission")) ? "السبب غالبًا قواعد Firestore أو مستند المدير: تأكد أنك نشرت ملف firestore.rules كاملًا، وأن مستند profiles الخاص بالمدير موجود وقيمة الحقل role فيه هي manager بالضبط (حروف إنجليزية صغيرة، بدون مسافات)." : "تأكد من الإنترنت ثم أعد تحميل الصفحة.";
   pg.insertAdjacentHTML("afterbegin", `<div class="alert alert-danger" id="health"><b>تعذر تحميل بعض البيانات:</b> ${errs.map(([k, c]) => `${esc(k)} (${esc(String(c))})`).join("، ")}<br><small>${hint}</small></div>`);
 }
+window.addEventListener("pt-theme", () => { try { if (typeof go === "function" && document.querySelector("#page")) go(); } catch (e) {} });
 window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
 // تحديث حي للصفحة عند وصول بيانات جديدة (بدون إزعاج أثناء الكتابة)
 subscribe(() => {

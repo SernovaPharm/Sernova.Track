@@ -1,7 +1,9 @@
-import { state, subscribe, getPlan, savePlan, saveDoctor, removeDoctor, saveVisit, overdueItems, todayItems, visitedSet, changePin, logout, authErrorText, savePhoto } from "./rep-data.js";
+import { state, subscribe, getPlan, savePlan, saveDoctor, removeDoctor, importMyDoctors, saveVisit, overdueItems, todayItems, visitedSet, changePin, logout, authErrorText, savePhoto } from "./rep-data.js";
+import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
+import { getInstallEvent, clearInstallEvent } from "./rep-install.js";
 import { getValidPosition } from "./rep-gps.js";
 import { $, $$, toast, openSheet, confirmBox, skeleton, empty, locBadge, chipInput } from "./rep-ui.js";
-import { esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
+import { parseDoctorRows, haversine, esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
 import { DAYS, VISIT_KIND, MATCH_RADIUS_M, PIN_LENGTH } from "./shared-constants.js";
 
 // صورة المندوب أو الأحرف الأولى من اسمه
@@ -28,8 +30,7 @@ function compressImage(file, size = 160) {
   });
 }
 
-let installEvt = null;
-window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
+
 
 /* ===================== اليوم ===================== */
 export function viewToday(el) {
@@ -48,7 +49,7 @@ export function viewToday(el) {
   el.innerHTML = `
     <div class="pcard">
       <div class="d-flex justify-content-between align-items-center mb-2">
-        <div><div class="fw-bold" style="color:var(--navy)">${esc(fmtDate(today))}</div><small class="text-secondary">${esc(state.rep.name)}</small></div>
+        <div><div class="fw-bold" style="color:var(--title)">${esc(fmtDate(today))}</div><small class="text-secondary">${esc(state.rep.name)}</small></div>
         <span class="badge-soft b-navy">${p}% إنجاز</span>
       </div>
       <div class="progress mb-3"><div class="progress-bar" style="width:${p}%"></div></div>
@@ -86,7 +87,7 @@ function itemRow(it, isDone, late) {
 /* ============ اختيار طبيب (للزيارة غير المخططة / الخطة) ============ */
 function pickDoctorSheet(onPick, { title = "اختر الطبيب", exclude = new Set(), marks = {} } = {}) {
   const areas = [...new Set([...state.doctors.values()].map(d => S(d.area)).filter(Boolean))].sort();
-  openSheet(`<h5 class="fw-bold mb-3" style="color:var(--navy)">${title}</h5>
+  openSheet(`<h5 class="fw-bold mb-3" style="color:var(--title)">${title}</h5>
     <div class="row g-2 mb-2"><div class="col-8"><input id="pk-q" class="form-control" placeholder="بحث بالاسم..."></div>
     <div class="col-4"><select id="pk-a" class="form-select"><option value="">كل المناطق</option>${areas.map(a => `<option>${esc(a)}</option>`).join("")}</select></div></div>
     <div id="pk-list"></div>`, (sh, close) => {
@@ -110,28 +111,47 @@ function pickDoctorSheet(onPick, { title = "اختر الطبيب", exclude = ne
 function openVisitSheet(doctor, kind, planDate) {
   openSheet(`
     <div class="d-flex align-items-center gap-3 mb-3"><div class="av vitem" style="width:48px;height:48px;padding:0;justify-content:center;border:0"><i class="bi bi-person-badge"></i></div>
-      <div><div class="fw-bold fs-5" style="color:var(--navy)">${esc(doctor.name)}</div>
+      <div><div class="fw-bold fs-5" style="color:var(--title)">${esc(doctor.name)}</div>
       <small class="text-secondary">${esc(doctor.specialty || "")}</small></div>
       <span class="badge-soft b-navy ms-auto me-0" style="margin-right:auto">${VISIT_KIND[kind]}</span></div>
     <div class="mb-2 small"><i class="bi bi-geo-alt text-warning"></i> ${esc(doctor.area)}${doctor.address ? " - " + esc(doctor.address) : ""}</div>
     ${doctor.refLocation ? "" : `<div class="small text-secondary mb-2"><i class="bi bi-info-circle"></i> هذه أول زيارة مسجلة: موقعك الآن سيصبح الموقع المرجعي للعيادة.</div>`}
-    <label class="form-label fw-bold mt-2">المنتجات التي تم عرضها</label><div id="f-prod"></div>
+    <div class="loc-card mt-2" id="f-loc"><div class="loc-ic"><i class="bi bi-geo-alt"></i></div>
+      <div class="loc-t"><b id="loc-h">موقعك الحالي</b><small id="loc-s">اضغط الزرار عشان يتحدد موقعك. بيتحدد لحظة الضغط بس.</small></div>
+      <button type="button" class="btn btn-navy btn-sm" id="loc-go"><i class="bi bi-crosshair ms-1"></i> تحديد موقعي</button></div>
+    <label class="form-label fw-bold mt-3">المنتجات التي تم عرضها</label><div id="f-prod"></div>
     <label class="form-label fw-bold mt-3">العينات المقدمة</label><div id="f-samp"></div>
     <label class="form-label fw-bold mt-3">ملاحظات الزيارة <span class="text-danger">*</span></label>
     <textarea id="f-notes" class="form-control" rows="3" maxlength="2000" placeholder="اكتب ملخص الزيارة (إجباري)"></textarea>
     <div id="f-msg" class="mt-3"></div>
     <button class="btn btn-gold w-100 mt-3" id="f-save"><i class="bi bi-check2-circle ms-1"></i> تمت الزيارة</button>
-    <div class="small text-secondary text-center mt-2">سيُحدَّد موقعك لحظة الضغط فقط، ولا يتم تتبعك بعد ذلك. لا يمكن تعديل الزيارة بعد حفظها.</div>`,
+    <div class="small text-secondary text-center mt-2">موقعك بيتحدد لحظة الضغط على تحديد الموقع أو تمت الزيارة فقط، ولا يتم تتبعك بعد ذلك. لا يمكن تعديل الزيارة بعد حفظها.</div>`,
     (sh, close) => {
       const prod = chipInput($("#f-prod", sh), { placeholder: "اسم المنتج ثم Enter", suggestionsKey: "pt_products", extra: state.products });
       const samp = chipInput($("#f-samp", sh), { placeholder: "العينة وعددها، مثال: أموكسيسيللين × 3", suggestionsKey: "pt_samples" });
       const btn = $("#f-save", sh), msg = $("#f-msg", sh);
+      let fix = null, fixAt = 0;
+      const card = $("#f-loc", sh), lh = $("#loc-h", sh), ls = $("#loc-s", sh), lgo = $("#loc-go", sh);
+      lgo.onclick = async () => {
+        lgo.disabled = true; card.className = "loc-card mt-2 busy"; lh.textContent = "جاري تحديد الموقع...";
+        try {
+          const p = await getValidPosition((i, n) => { ls.textContent = `محاولة ${i} من ${n}. خليك في مكان مفتوح لو أمكن.`; });
+          fix = p; fixAt = Date.now();
+          const q = p.accuracy <= 20 ? "ممتازة" : p.accuracy <= 50 ? "جيدة" : "مقبولة";
+          let extra = "";
+          if (doctor.refLocation) { const d = haversine(p.lat, p.lng, doctor.refLocation.lat, doctor.refLocation.lng); extra = ` · ${fmtDist(d)} عن العيادة`; card.className = "loc-card " + (d <= MATCH_RADIUS_M ? "ok" : "warn"); }
+          else card.className = "loc-card ok";
+          lh.textContent = "تم تحديد موقعك"; ls.textContent = `الدقة ${q} (±${Math.round(p.accuracy)} متر)${extra}`;
+          lgo.innerHTML = '<i class="bi bi-arrow-repeat ms-1"></i> تحديث';
+        } catch (e) { fix = null; card.className = "loc-card bad"; lh.textContent = "تعذر تحديد الموقع"; ls.textContent = authErrorText(e); lgo.innerHTML = '<i class="bi bi-arrow-repeat ms-1"></i> إعادة المحاولة'; }
+        lgo.disabled = false;
+      };
       btn.onclick = async () => {
         const notes = $("#f-notes", sh).value.trim();
         if (!notes) { msg.innerHTML = `<div class="alert alert-danger py-2 mb-0">ملاحظات الزيارة مطلوبة</div>`; $("#f-notes", sh).focus(); return; }
         btn.disabled = true; msg.innerHTML = "";
         try {
-          const pos = await getValidPosition((i, n) => { btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> تحديد الموقع... محاولة ${i} من ${n}`; });
+          const pos = (fix && Date.now() - fixAt < 120000) ? fix : await getValidPosition((i, n) => { btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> تحديد الموقع... محاولة ${i} من ${n}`; });
           btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> جاري الحفظ...`;
           const products = prod.get(), samples = samp.get();
           const r = await saveVisit({ doctor, kind, planDate, products, samples, notes, pos });
@@ -173,7 +193,7 @@ export function viewPlan(el) {
         ? `<div class="alert alert-success py-2 small"><i class="bi bi-check-circle-fill ms-1"></i> خطتك معتمدة من المدير. نفّذها كما هي، واطلب منه إعادة الفتح إذا احتجت تعديلًا.</div>`
         : `<div class="alert alert-warning py-2 small">أرسلت خطتك وهي بانتظار اعتماد المدير. لا يمكن تعديلها الآن.</div>`) : ""}
       <div class="daytabs">${DAYS.map((d, i) => `<button class="daytab ${pv.day === d.key ? "active" : ""}" data-d="${d.key}">${d.name}<small>${esc(fmtShortDate(planDayKey(ws, i)))} <span class="cnt">${pv.days[d.key].length}</span></small></button>`).join("")}</div>
-      <div class="d-flex justify-content-between align-items-center mb-2"><b style="color:var(--navy)">زيارات ${DAYS.find(d => d.key === pv.day).name}</b><span class="badge-soft b-navy">${list.length} زيارة</span></div>
+      <div class="d-flex justify-content-between align-items-center mb-2"><b style="color:var(--title)">زيارات ${DAYS.find(d => d.key === pv.day).name}</b><span class="badge-soft b-navy">${list.length} زيارة</span></div>
       <div id="pl-list">${list.length ? list.map((x, i) => `<div class="vitem"><div class="av">${i + 1}</div>
         <div class="t"><b>${esc(x.doctorName)}</b><small>${esc(x.specialty || "")} ${x.specialty ? "·" : ""} ${esc(x.area || "")}</small>${dayDoctorCount[x.doctorId] > 1 ? `<br><span class="warn-dup">مكرر في الأسبوع (${dayDoctorCount[x.doctorId]} مرات)</span>` : ""}</div>
         ${locked ? "" : `<div class="d-flex gap-1"><button class="btn btn-soft btn-sm" data-up="${i}" ${i === 0 ? "disabled" : ""}><i class="bi bi-arrow-up"></i></button>
@@ -220,7 +240,8 @@ const dv = { q: "" };
 export function viewDoctors(el) {
   if (!state.ready.d) { el.innerHTML = skeleton(5); return; }
   el.innerHTML = `<div class="pcard"><div class="d-flex gap-2 mb-3"><input id="dq" class="form-control" placeholder="بحث بالاسم أو المنطقة..." value="${esc(dv.q)}">
-    <button class="btn btn-gold" id="d-add" style="white-space:nowrap"><i class="bi bi-plus-lg"></i> طبيب</button></div><div id="dlist"></div></div>`;
+    <button class="btn btn-gold" id="d-add" style="white-space:nowrap"><i class="bi bi-plus-lg"></i> طبيب</button>
+    <button class="btn btn-soft" id="d-imp" style="white-space:nowrap" title="استيراد من إكسل"><i class="bi bi-file-earmark-arrow-up"></i></button></div><div id="dlist"></div></div>`;
   const draw = () => {
     const q = normText(dv.q);
     const L = [...state.doctors.values()].filter(d => !q || normText(d.name).includes(q) || normText(d.area).includes(q)).sort((a, b) => S(a.name).localeCompare(S(b.name), "ar"));
@@ -231,10 +252,42 @@ export function viewDoctors(el) {
   draw();
   $("#dq", el).oninput = e => { dv.q = e.target.value; draw(); };
   $("#d-add", el).onclick = () => doctorForm(null);
+  $("#d-imp", el).onclick = importForm;
   $("#dlist", el).addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) doctorForm(state.doctors.get(b.dataset.id)); });
 }
+function loadSheetJS() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"; s.onload = res; s.onerror = () => rej(new Error("لازم إنترنت عشان تقرا ملف الإكسل")); document.head.appendChild(s); });
+}
+function importForm() {
+  let parsed = null;
+  openSheet(`<h5 class="fw-bold mb-2" style="color:var(--title)">رفع أطبائي من إكسل</h5>
+    <p class="small text-secondary">ملف فيه أعمدة: اسم الطبيب، المنطقة (مطلوبين)، التخصص، العنوان، الهاتف. كل الأطباء هيتسجلوا باسمك انت بس.</p>
+    <input type="file" id="im-file" class="form-control mb-2" accept=".xlsx,.xls,.csv"><div id="im-prev"></div>
+    <button class="btn btn-gold w-100 mt-2" id="im-ok" disabled>حفظ</button>`,
+    (sh, close) => {
+      $("#im-file", sh).onchange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try {
+          await loadSheetJS();
+          const wb = /\.csv$/i.test(f.name) ? XLSX.read(await f.text(), { type: "string" }) : XLSX.read(await f.arrayBuffer(), { type: "array" });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false });
+          parsed = parseDoctorRows(rows, new Set([...state.doctors.values()].map(d => d.key || d.id)));
+        } catch (x) { $("#im-prev", sh).innerHTML = `<div class="alert alert-danger py-2">${esc(x.message || "تعذر قراءة الملف")}</div>`; return; }
+        if (parsed.error) { $("#im-prev", sh).innerHTML = `<div class="alert alert-danger py-2">${esc(parsed.error)}</div>`; return; }
+        const c = s => parsed.items.filter(i => i.state === s).length, ok = c("ok");
+        $("#im-prev", sh).innerHTML = `<div class="small">جاهز <b>${ok}</b> · ناقص <b>${c("incomplete")}</b> · مكرر <b>${c("dupfile") + c("dupdb")}</b></div>`;
+        $("#im-ok", sh).disabled = !ok; $("#im-ok", sh).textContent = `حفظ ${ok} طبيب`;
+      };
+      $("#im-ok", sh).onclick = async () => {
+        const b = $("#im-ok", sh); b.disabled = true;
+        try { const r = await importMyDoctors(parsed.items, (d, t) => b.textContent = `جاري الحفظ ${d}/${t}`); close(); toast(`تم حفظ ${r.saved} طبيب` + (r.skipped ? ` (تخطّيت ${r.skipped})` : ""), "ok"); }
+        catch (e) { toast(authErrorText(e), "err"); b.disabled = false; }
+      };
+    });
+}
 function doctorForm(d) {
-  openSheet(`<h5 class="fw-bold mb-3" style="color:var(--navy)">${d ? "تعديل طبيب" : "إضافة طبيب"}</h5>
+  openSheet(`<h5 class="fw-bold mb-3" style="color:var(--title)">${d ? "تعديل طبيب" : "إضافة طبيب"}</h5>
     <div class="mb-2"><label class="form-label">اسم الطبيب *</label><input id="df-name" class="form-control" value="${esc(d?.name || "")}"></div>
     <div class="row g-2 mb-2"><div class="col-6"><label class="form-label">التخصص</label><input id="df-spec" class="form-control" value="${esc(d?.specialty || "")}"></div>
     <div class="col-6"><label class="form-label">المنطقة *</label><input id="df-area" class="form-control" value="${esc(d?.area || "")}"></div></div>
@@ -269,7 +322,7 @@ export function viewHistory(el) {
   $$(".seg button", el).forEach(b => b.onclick = () => { hv.range = b.dataset.r; viewHistory(el); });
   $$(".vitem", el).forEach(b => b.onclick = () => {
     const v = state.visits.find(x => x.id === b.dataset.id); if (!v) return;
-    openSheet(`<h5 class="fw-bold" style="color:var(--navy)">${esc(v.doctorName)}</h5>
+    openSheet(`<h5 class="fw-bold" style="color:var(--title)">${esc(v.doctorName)}</h5>
       <div class="mb-2">${locBadge(v)} <span class="badge-soft b-navy">${VISIT_KIND[v.kind]}</span></div>
       <table class="table table-sm"><tbody>
       <tr><th>المنطقة</th><td>${esc(v.area)}</td></tr><tr><th>الوقت</th><td>${esc(fmtShortDate(v.dayKey))} ${fmtTime(v.deviceTime)}</td></tr>
@@ -286,11 +339,13 @@ export function openMenu() {
     <div class="fw-bold mt-2">${esc(state.rep.name)}</div><small class="text-secondary">كود: ${esc(state.rep.code)} · ${esc(state.rep.area || "")}</small></div>
     <button class="btn btn-soft w-100 mb-2" id="m-photo"><i class="bi bi-camera ms-1"></i> ${state.rep.photo ? "تغيير الصورة الشخصية" : "إضافة صورة شخصية"}</button>
     <input type="file" id="m-photofile" accept="image/*" hidden>
+    <div class="small fw-bold mb-1" style="color:var(--title)">المظهر</div>${themeSegHtml()}
     <button class="btn btn-gold w-100 mb-2" id="m-install"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق على الشاشة الرئيسية</button>
     <button class="btn btn-soft w-100 mb-2" id="m-pin"><i class="bi bi-key ms-1"></i> تغيير الرقم السري</button>
     <button class="btn btn-danger w-100" id="m-out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button>`, (sh, close) => {
+    bindThemeSeg(sh);
     $("#m-install", sh).onclick = async () => {
-      if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; close(); return; }
+      const installEvt = getInstallEvent(); if (installEvt) { clearInstallEvent(); installEvt.prompt(); await installEvt.userChoice.catch(() => {}); close(); return; }
       close(); openSheet(`<h5 class="fw-bold mb-3"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق</h5>
         <div class="nitem"><i class="bi bi-android2"></i><div><div class="nt">أندرويد (كروم)</div><small>اضغط قائمة النقاط ⋮ أعلى المتصفح ثم "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".</small></div></div>
         <div class="nitem"><i class="bi bi-apple"></i><div><div class="nt">آيفون (سفاري)</div><small>اضغط زرار المشاركة (مربع بسهم لأعلى) ثم "إضافة إلى الشاشة الرئيسية" ثم "إضافة".</small></div></div>
