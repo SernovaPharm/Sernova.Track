@@ -93,7 +93,7 @@ subscribe(updateBell);
 
 tab = (location.hash || "#today").slice(1);
 watchAuth(
-  async () => { await initBranding(); signedIn = true; renderShell(); setTimeout(() => { try { const n = overdueItems().length; if (n) toast(`تنبيه: عندك ${n} ${n > 2 ? "زيارات مخططة فائتة" : "زيارة مخططة فائتة"} — المدير يراها أيضًا في لوحته`, "err", 7000); } catch (e) {} }, 2500); },
+  async () => { await initBranding(); signedIn = true; renderShell(); setTimeout(() => { try { const n = overdueItems().length; if (n) toast("تنبيه: يوجد زيارة فائتة", "err", 7000); } catch (e) {} }, 2500); },
   () => { signedIn = false; renderLogin(); },
   e => { signedIn = false; renderLogin(authErrorText(e)); }
 );

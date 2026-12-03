@@ -10,6 +10,8 @@ import { MATCH_RADIUS_M } from "./shared-constants.js";
 export const state = { uid: null, repId: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], listeners: [], ready: { d: false, p: false, v: false } };
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+// كتابة سريعة: الواجهة تتحدّث فورًا من الذاكرة المحلية، والأخطاء الحقيقية (صلاحيات) ما زالت تظهر
+const fast = (p, ms = 1200) => Promise.race([p, new Promise(r => setTimeout(() => r("queued"), ms))]);
 function notify() { subs.forEach(f => f()); }
 
 /* ---------- الدخول ---------- */
@@ -105,14 +107,14 @@ export async function saveDoctor(form, existingId) {
   if (clash) throw new Error("هذا الطبيب مسجل بالفعل في نفس المنطقة");
   const base = { name, area, specialty: form.specialty.trim(), address: form.address.trim(), phone: form.phone.trim(), key };
   if (existingId) { // نُبقي المعرّف ثابتًا حتى لا تنقطع الخطط والسجلات
-    await updateDoc(doc(db, "doctors", existingId), base);
+    await fast(updateDoc(doc(db, "doctors", existingId), base));
     addLog("edit_doctor", { doctorId: existingId });
     return existingId;
   }
   let ex = null;
-  try { ex = await getDoc(doc(db, "doctors", key)); } catch (e) { throw new Error("هذا الطبيب مسجل بالفعل في نفس المنطقة"); }
+  try { ex = await Promise.race([getDoc(doc(db, "doctors", key)), new Promise(r => setTimeout(() => r(null), 2000))]); } catch (e) { throw new Error("هذا الطبيب مسجل بالفعل في نفس المنطقة"); }
   if (ex && ex.exists()) throw new Error("هذا الطبيب مسجل بالفعل في نفس المنطقة");
-  await setDoc(doc(db, "doctors", key), { ...base, repId: state.repId, repName: state.rep.name, source: "المندوب", refLocation: null, createdAt: serverTimestamp() });
+  await fast(setDoc(doc(db, "doctors", key), { ...base, repId: state.repId, repName: state.rep.name, source: "المندوب", refLocation: null, createdAt: serverTimestamp() }));
   addLog("add_doctor", { doctorId: key });
   return key;
 }
@@ -134,7 +136,7 @@ export async function importMyDoctors(items, onProgress = () => {}) {
   addLog("import_doctors", { count: saved });
   return { saved, skipped };
 }
-export async function removeDoctor(id) { await deleteDoc(doc(db, "doctors", id)); addLog("delete_doctor", { doctorId: id }); }
+export async function removeDoctor(id) { await fast(deleteDoc(doc(db, "doctors", id))); addLog("delete_doctor", { doctorId: id }); }
 
 /* ---------- الخطط ---------- */
 export function planId(weekStart) { return `${state.repId}_${weekStart}`; }

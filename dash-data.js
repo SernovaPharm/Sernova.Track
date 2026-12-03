@@ -133,11 +133,11 @@ export async function saveDoctor(f, existingId) {
   if ([...state.doctors.values()].some(d => d.id !== existingId && (d.key || d.id) === key)) throw new Error("الطبيب موجود بالفعل في نفس المنطقة");
   const rep = f.repId ? state.reps.get(f.repId) : null;
   const base = { name, area, key, specialty: f.specialty.trim(), address: f.address.trim(), phone: f.phone.trim(), repId: f.repId || null, repName: rep?.name || "" };
-  if (existingId) { await updateDoc(doc(db, "doctors", existingId), base); log("edit_doctor", { doctorId: existingId }); return existingId; }
-  await setDoc(doc(db, "doctors", key), { ...base, source: "المدير", refLocation: null, createdAt: serverTimestamp() });
+  if (existingId) { await fast(updateDoc(doc(db, "doctors", existingId), base)); log("edit_doctor", { doctorId: existingId }); return existingId; }
+  await fast(setDoc(doc(db, "doctors", key), { ...base, source: "المدير", refLocation: null, createdAt: serverTimestamp() }));
   log("add_doctor", { doctorId: key }); return key;
 }
-export async function deleteDoctor(id) { await deleteDoc(doc(db, "doctors", id)); log("delete_doctor", { doctorId: id }); }
+export async function deleteDoctor(id) { await fast(deleteDoc(doc(db, "doctors", id))); log("delete_doctor", { doctorId: id }); }
 export async function resetRefLocation(id) { await updateDoc(doc(db, "doctors", id), { refLocation: null, refSetAt: null, refVisitId: null }); log("reset_ref", { doctorId: id }); }
 export async function importDoctors(items, defaultRepId, onProgress = () => {}) {
   const byCode = new Map([...state.reps.values()].map(r => [r.code, r]));
@@ -174,10 +174,10 @@ export async function reopenPlan(id) {
   log("reopen_plan", { planId: id });
   if (p) await notifyRep(p.repId, "أعاد المدير فتح خطتك للتعديل. راجعها وأعد إرسالها.", "plan");
 }
-export async function deletePlan(id) { await deleteDoc(doc(db, "plans", id)); log("delete_plan", { planId: id }); }
+export async function deletePlan(id) { await fast(deleteDoc(doc(db, "plans", id))); log("delete_plan", { planId: id }); }
 
 /* ---------- الزيارات ---------- */
-export async function deleteVisit(id) { await deleteDoc(doc(db, "visits", id)); log("delete_visit", { visitId: id }); }
+export async function deleteVisit(id) { await fast(deleteDoc(doc(db, "visits", id))); log("delete_visit", { visitId: id }); }
 
 /* ---------- إشعارات المندوب ---------- */
 export async function sendNote(repId, text) {
@@ -191,11 +191,11 @@ export async function sendNote(repId, text) {
 export async function saveProduct(name, id) {
   const n = (name || "").trim();
   if (!n || n.length > 80) throw new Error("اسم المنتج مطلوب (حتى 80 حرفًا)");
-  if (id) { await updateDoc(doc(db, "products", id), { name: n }); }
-  else await setDoc(doc(collection(db, "products")), { name: n, createdAt: serverTimestamp() });
+  if (id) { await fast(updateDoc(doc(db, "products", id), { name: n })); }
+  else await fast(setDoc(doc(collection(db, "products")), { name: n, createdAt: serverTimestamp() }));
   log("save_product", { name: n });
 }
-export async function deleteProduct(id) { await deleteDoc(doc(db, "products", id)); log("delete_product", { id }); }
+export async function deleteProduct(id) { await fast(deleteDoc(doc(db, "products", id))); log("delete_product", { id }); }
 
 /* ---------- حذف مندوب ---------- */
 export async function deleteRep(rep) {
