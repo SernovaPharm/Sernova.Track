@@ -1,6 +1,6 @@
 import { state, saveDoctor, deleteDoctor, resetRefLocation, importDoctors, errText } from "./dash-data.js";
 import { $, $$, modal, toast, confirmBox, dataTable, skeleton, exportXlsx } from "./dash-ui.js";
-import { esc, normText, fmtShortDate, toDate, parseDoctorRows, DOCTOR_TEMPLATE_HEADERS, dayKeyOf, S } from "./shared-utils.js";
+import { stripDr, esc, normText, fmtShortDate, toDate, parseDoctorRows, DOCTOR_TEMPLATE_HEADERS, dayKeyOf, S } from "./shared-utils.js";
 import { repsList, areasList, isReady } from "./dash-common.js";
 
 const q = { text: "", area: "", rep: "" };
@@ -48,7 +48,7 @@ export default {
 function doctorForm(d) {
   const reps = repsList();
   modal(d ? "تعديل طبيب" : "إضافة طبيب", `<div class="row g-3">
-    <div class="col-md-6"><label class="form-label">اسم الطبيب *</label><input id="df-name" class="form-control" value="${esc(d?.name || "")}"></div>
+    <div class="col-md-6"><label class="form-label">اسم الطبيب *</label><input id="df-name" class="form-control" value="${esc(stripDr(d?.name || ""))}"></div>
     <div class="col-md-6"><label class="form-label">التخصص</label><input id="df-spec" class="form-control" value="${esc(d?.specialty || "")}"></div>
     <div class="col-md-6"><label class="form-label">المنطقة *</label><input id="df-area" class="form-control" value="${esc(d?.area || "")}"></div>
     <div class="col-md-6"><label class="form-label">رقم الهاتف</label><input id="df-phone" class="form-control" value="${esc(d?.phone || "")}"></div>

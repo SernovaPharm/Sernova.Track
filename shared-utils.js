@@ -138,3 +138,9 @@ export function parseDoctorRows(rows, existingIds = new Set()) {
   return { map, items, error: null };
 }
 export const DOCTOR_TEMPLATE_HEADERS = ["اسم الطبيب", "التخصص", "المنطقة", "العنوان", "رقم الهاتف", "كود المندوب", "خط العرض", "خط الطول"];
+
+/* ---------- لقب الدكتور: يُعرض تلقائيًا قبل كل اسم طبيب ولا يتكرر ---------- */
+const DR_RE = /^(الدكتور|دكتور|د\.|د\/|د\s|dr[.\s])/i;
+export function drName(n) { const s = (typeof n === "string" ? n : n == null ? "" : String(n)).trim(); return !s || DR_RE.test(s) ? s : "د. " + s; }
+export function stripDr(n) { const s = (typeof n === "string" ? n : n == null ? "" : String(n)).trim(); return s.replace(/^(الدكتور|دكتور|د\.|د\/|د\s|dr[.\s])\s*/i, ""); }
+export function drDays(days) { const o = {}; Object.entries(days && typeof days === "object" ? days : {}).forEach(([k, a]) => { o[k] = Array.isArray(a) ? a.map(it => it && typeof it === "object" ? { ...it, doctorName: drName(it.doctorName) } : it) : a; }); return o; }

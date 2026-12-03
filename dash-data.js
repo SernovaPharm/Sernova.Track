@@ -4,18 +4,20 @@ import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, onSnapshot, writeBatch, serverTimestamp,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, getAuth, initializeApp, deleteApp
 } from "./shared-fb.js";
-import { normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems, S, validDayKey } from "./shared-utils.js";
+import { drName, stripDr, drDays, normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems, S, validDayKey } from "./shared-utils.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 
 export const state = { uid: null, me: null, branding: { name: 'PharmaTrack', logo: '' }, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], products: new Map(), ready: {}, cacheFrom: null, unsubs: [], errors: {} };
 
 // توحيد الوثائق القديمة/الناقصة حتى لا يكسر حقل مفقود العرض
 const normRep = (id, x) => ({ id, ...x, name: S(x.name), code: S(x.code), area: S(x.area), phone: S(x.phone), email: S(x.email), status: S(x.status) });
-const normDoc = (id, x) => ({ id, ...x, name: S(x.name), area: S(x.area), specialty: S(x.specialty), phone: S(x.phone), address: S(x.address), repId: S(x.repId) });
-const normPlan = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), weekStart: validDayKey(x.weekStart) ? x.weekStart : "", status: S(x.status), days: x.days && typeof x.days === "object" ? x.days : {} });
-const normVisit = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), doctorName: S(x.doctorName), doctorId: S(x.doctorId), area: S(x.area), dayKey: S(x.dayKey), deviceTime: S(x.deviceTime), planDate: S(x.planDate), locationStatus: S(x.locationStatus), kind: S(x.kind), notes: S(x.notes) });
+const normDoc = (id, x) => ({ id, ...x, name: drName(S(x.name)), area: S(x.area), specialty: S(x.specialty), phone: S(x.phone), address: S(x.address), repId: S(x.repId) });
+const normPlan = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), weekStart: validDayKey(x.weekStart) ? x.weekStart : "", status: S(x.status), days: drDays(x.days) });
+const normVisit = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), doctorName: drName(S(x.doctorName)), doctorId: S(x.doctorId), area: S(x.area), dayKey: S(x.dayKey), deviceTime: S(x.deviceTime), planDate: S(x.planDate), locationStatus: S(x.locationStatus), kind: S(x.kind), notes: S(x.notes) });
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+// كتابة سريعة: الواجهة تتحدّث فورًا من الذاكرة المحلية، والأخطاء الحقيقية (صلاحيات) ما زالت تظهر
+const fast = (p, ms = 1200) => Promise.race([p, new Promise(r => setTimeout(() => r("queued"), ms))]);
 const notify = () => subs.forEach(f => f());
 
 export function errText(e) {
@@ -132,7 +134,7 @@ export async function resetPin(rep, pin) {
 
 /* ---------- الأطباء ---------- */
 export async function saveDoctor(f, existingId) {
-  const name = f.name.trim(), area = f.area.trim();
+  const name = stripDr(f.name), area = f.area.trim();
   if (!name || !area) throw new Error("اسم الطبيب والمنطقة مطلوبان");
   const key = doctorId(name, area);
   if ([...state.doctors.values()].some(d => d.id !== existingId && (d.key || d.id) === key)) throw new Error("الطبيب موجود بالفعل في نفس المنطقة");
@@ -150,22 +152,26 @@ async function commitDeletes(refs) {
   for (const part of chunk(refs, 400)) { const b = writeBatch(db); part.forEach(r => b.delete(r)); await b.commit(); }
 }
 const hasItems = days => Object.values(days || {}).some(a => Array.isArray(a) && a.length);
-// حذف الطبيب يمسح زياراته ويشيله من الخطط (والخطة الفارغة تُمسح)
+// الحذف فوري على الشاشة: نمسح المستند الأساسي أولًا (يتحدّث العرض في نفس اللحظة)، وباقي السجلات تُمسح في الخلفية
+const bg = (p, what) => p.catch(e => console.warn("cleanup " + what, e));
 export async function deleteDoctor(id) {
   const d = state.doctors.get(id);
-  const visits = await refsWhere("visits", "doctorId", id);
-  let plans = [];
-  if (d && d.repId) { const sn = await getDocs(query(collection(db, "plans"), where("repId", "==", d.repId))); plans = sn.docs.map(x => ({ id: x.id, ...x.data() })); }
-  else plans = [...state.plans.values()];
-  const dels = [...visits], ups = [];
-  plans.forEach(p => {
-    const days = {}; let hit = false;
-    Object.entries(p.days || {}).forEach(([k, arr]) => { if (!Array.isArray(arr)) return; const keep = arr.filter(x => x && x.doctorId !== id); if (keep.length !== arr.length) hit = true; days[k] = keep; });
-    if (!hit) return;
-    if (hasItems(days)) ups.push([doc(db, "plans", p.id), days]); else dels.push(doc(db, "plans", p.id));
-  });
-  await commitDeletes([doc(db, "doctors", id), ...dels]);
-  for (const [r, days] of ups) await updateDoc(r, { days });
+  await fast(deleteDoc(doc(db, "doctors", id)), 1500);
+  bg((async () => {
+    const visits = await refsWhere("visits", "doctorId", id);
+    let plans = [];
+    if (d && d.repId) { const sn = await getDocs(query(collection(db, "plans"), where("repId", "==", d.repId))); plans = sn.docs.map(x => ({ id: x.id, ...x.data() })); }
+    else plans = [...state.plans.values()];
+    const dels = [...visits], ups = [];
+    plans.forEach(p => {
+      const days = {}; let hit = false;
+      Object.entries(p.days || {}).forEach(([k, arr]) => { if (!Array.isArray(arr)) return; const keep = arr.filter(x => x && x.doctorId !== id); if (keep.length !== arr.length) hit = true; days[k] = keep; });
+      if (!hit) return;
+      if (hasItems(days)) ups.push([doc(db, "plans", p.id), days]); else dels.push(doc(db, "plans", p.id));
+    });
+    await commitDeletes(dels);
+    for (const [r, days] of ups) await updateDoc(r, { days });
+  })(), "doctor");
 }
 export async function resetRefLocation(id) { await updateDoc(doc(db, "doctors", id), { refLocation: null, refSetAt: null, refVisitId: null }); log("reset_ref", { doctorId: id }); }
 export async function importDoctors(items, defaultRepId, onProgress = () => {}) {
@@ -228,12 +234,18 @@ export async function deleteProduct(id) { await fast(deleteDoc(doc(db, "products
 
 /* ---------- حذف مندوب ---------- */
 export async function deleteRep(rep) {
-  const refs = [doc(db, "users", rep.id)];
-  if (rep.code) refs.push(doc(db, "loginIndex", rep.code));
-  if (rep.authUid) refs.push(doc(db, "profiles", rep.authUid));
-  const [v, p, n, pf] = await Promise.all([refsWhere("visits", "repId", rep.id), refsWhere("plans", "repId", rep.id), refsWhere("notifs", "repId", rep.id), refsWhere("profiles", "repId", rep.id)]);
-  const seen = new Set(), all = [...refs, ...v, ...p, ...n, ...pf].filter(r => { const k = r.path || (r.col + "/" + r.id); if (seen.has(k)) return false; seen.add(k); return true; });
-  await commitDeletes(all);
+  // أولًا: حذف حساب المندوب نفسه فورًا (يخرج المندوب تلقائيًا ويختفي من الشاشة)
+  const first = writeBatch(db);
+  first.delete(doc(db, "users", rep.id));
+  if (rep.code) first.delete(doc(db, "loginIndex", rep.code));
+  await fast(first.commit(), 1500);
+  // ثم باقي سجله في الخلفية
+  bg((async () => {
+    const [v, p, n, pf] = await Promise.all([refsWhere("visits", "repId", rep.id), refsWhere("plans", "repId", rep.id), refsWhere("notifs", "repId", rep.id), refsWhere("profiles", "repId", rep.id)]);
+    const refs = [...v, ...p, ...n, ...pf]; if (rep.authUid) refs.push(doc(db, "profiles", rep.authUid));
+    const seen = new Set(), all = refs.filter(r => { const k = r.path || (r.col + "/" + r.id); if (seen.has(k)) return false; seen.add(k); return true; });
+    await commitDeletes(all);
+  })(), "rep");
 }
 // تنظيف البيانات اليتيمة: كل ما لا ينتمي لمندوب أو طبيب موجود الآن
 export async function cleanupData(onStep = () => {}) {

@@ -4,7 +4,7 @@ import {
   collection, doc, getDoc, setDoc, query, where, onSnapshot, writeBatch, serverTimestamp, deleteDoc, updateDoc,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword, reauthenticateWithCredential, EmailAuthProvider
 } from "./shared-fb.js";
-import { normCode, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey } from "./shared-utils.js";
+import { drName, stripDr, drDays, normCode, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey } from "./shared-utils.js";
 import { MATCH_RADIUS_M } from "./shared-constants.js";
 
 export const state = { uid: null, repId: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], listeners: [], ready: { d: false, p: false, v: false } };
@@ -55,18 +55,25 @@ export function watchAuth(onUser, onNone, onError) {
   });
 }
 
+let onKicked = () => {};
+export function setKickHandler(f) { onKicked = f; }
 function startListeners() {
   stopListeners();
   const rid = state.repId, opt = { includeMetadataChanges: true };
   const fail = k => e => { console.error(k, e); state.ready[k] = true; notify(); };
+  // لو المدير حذف حساب المندوب: يخرج تلقائيًا من التطبيق
+  let kicked = false;
+  const kick = () => { if (kicked) return; kicked = true; stopListeners(); signOut(auth).catch(() => {}); onKicked(); };
+  state.listeners.push(onSnapshot(doc(db, "users", rid), s => { if (!s.exists() && !(s.metadata && s.metadata.fromCache)) kick(); },
+    e => { if ((e.code || "").includes("permission-denied")) kick(); }));
   state.listeners.push(onSnapshot(query(collection(db, "doctors"), where("repId", "==", rid)), opt, s => {
-    state.doctors = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data(), name: S(d.data().name), area: S(d.data().area), specialty: S(d.data().specialty), phone: S(d.data().phone), address: S(d.data().address), repId: S(d.data().repId) }])); state.ready.d = true; notify();
+    state.doctors = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data(), name: drName(S(d.data().name)), area: S(d.data().area), specialty: S(d.data().specialty), phone: S(d.data().phone), address: S(d.data().address), repId: S(d.data().repId) }])); state.ready.d = true; notify();
   }, fail("d")));
   state.listeners.push(onSnapshot(query(collection(db, "plans"), where("repId", "==", rid)), opt, s => {
-    state.plans = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data(), repId: S(d.data().repId), status: S(d.data().status), weekStart: validDayKey(d.data().weekStart) ? d.data().weekStart : "", days: d.data().days && typeof d.data().days === "object" ? d.data().days : {}, _pending: d.metadata.hasPendingWrites }])); state.ready.p = true; notify();
+    state.plans = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data(), repId: S(d.data().repId), status: S(d.data().status), weekStart: validDayKey(d.data().weekStart) ? d.data().weekStart : "", days: drDays(d.data().days), _pending: d.metadata.hasPendingWrites }])); state.ready.p = true; notify();
   }, fail("p")));
   state.listeners.push(onSnapshot(query(collection(db, "visits"), where("repId", "==", rid)), opt, s => {
-    state.visits = s.docs.map(d => ({ id: d.id, ...d.data(), doctorName: S(d.data().doctorName), doctorId: S(d.data().doctorId), dayKey: S(d.data().dayKey), deviceTime: S(d.data().deviceTime), planDate: S(d.data().planDate), locationStatus: S(d.data().locationStatus), kind: S(d.data().kind), notes: S(d.data().notes), _pending: d.metadata.hasPendingWrites }))
+    state.visits = s.docs.map(d => ({ id: d.id, ...d.data(), doctorName: drName(S(d.data().doctorName)), doctorId: S(d.data().doctorId), dayKey: S(d.data().dayKey), deviceTime: S(d.data().deviceTime), planDate: S(d.data().planDate), locationStatus: S(d.data().locationStatus), kind: S(d.data().kind), notes: S(d.data().notes), _pending: d.metadata.hasPendingWrites }))
       .sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
     state.ready.v = true; notify();
   }, fail));
@@ -97,7 +104,7 @@ export function addLog(action, details) {} // السجل متوقف: لا تخز
 
 /* ---------- الأطباء ---------- */
 export async function saveDoctor(form, existingId) {
-  const name = form.name.trim(), area = form.area.trim();
+  const name = stripDr(form.name), area = form.area.trim();
   if (!name || !area) throw new Error("اسم الطبيب والمنطقة مطلوبان");
   const key = doctorId(name, area);
   const clash = [...state.doctors.values()].some(d => d.id !== existingId && (d.key || d.id) === key);

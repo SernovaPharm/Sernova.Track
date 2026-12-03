@@ -1,8 +1,8 @@
-import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding } from "./rep-data.js";
+import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler } from "./rep-data.js";
 import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu, avatarHtml } from "./rep-views.js";
-import { $, $$, toast, openSheet } from "./rep-ui.js";
+import { $, $$, toast, openSheet, noteBox } from "./rep-ui.js";
 import "./rep-install.js";
-import "./shared-theme.js";
+import { setPref, effective } from "./shared-theme.js";
 import { esc } from "./shared-utils.js";
 import { brandMark } from "./shared-branding.js";
 import { PIN_LENGTH } from "./shared-constants.js";
@@ -15,7 +15,7 @@ window.addEventListener("pt-error", e => toast(e.detail, "err", 6000));
 
 function renderLogin(err = "") {
   const mark = brandMark(state.branding, "logo brand-img") || `<div class="logo">PT</div>`;
-  $("#app").innerHTML = `<div class="login"><span id="brand-mark">${mark}</span><h1 id="brand-name">${esc(state.branding.name)}</h1><p>تطبيق المندوب</p>
+  $("#app").innerHTML = `<div class="login"><button class="iconbtn themebtn login-theme" data-themebtn title="المظهر"><i class="bi bi-circle-half"></i></button><span id="brand-mark">${mark}</span><h1 id="brand-name">${esc(state.branding.name)}</h1><p>تطبيق المندوب</p>
     <form class="box" id="lf" autocomplete="off">
       <label class="form-label fw-bold">كود المندوب</label><input id="l-code" class="form-control mb-3" autocapitalize="off" autocomplete="username" placeholder="مثال: R001">
       <label class="form-label fw-bold">الرقم السري</label><input id="l-pin" type="password" inputmode="numeric" maxlength="${PIN_LENGTH}" class="form-control pin mb-3" autocomplete="current-password" placeholder="••••••">
@@ -33,6 +33,7 @@ function renderShell() {
   $("#app").innerHTML = `<div class="topbar"><div class="d-flex justify-content-between align-items-center">
       <div class="brand">${brandMark(state.branding, "brand-logo-tb") || '<i class="bi bi-capsule-pill fs-4"></i>'}<div>${esc(state.branding.name)}<div class="sub d-flex align-items-center gap-1">${avatarHtml(state.rep, 22)} ${esc(state.rep.name)}</div></div></div>
       <div class="d-flex align-items-center gap-2"><span id="net" class="net">متصل</span>
+      <button class="iconbtn themebtn" data-themebtn title="المظهر"><i class="bi bi-circle-half"></i></button>
       <button class="iconbtn bell" id="bell"><i class="bi bi-bell"></i><span class="nbadge" id="nbadge" hidden>0</span></button>
       <button class="iconbtn" id="menu"><i class="bi bi-list"></i></button></div></div></div>
     <div class="content" id="view"></div>
@@ -63,6 +64,7 @@ function scheduleRender() {
   }, 400);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && rDirty) { rDirty = false; scheduleRender(); } });
+setKickHandler(() => toast("تم حذف حسابك من المدير، وتم تسجيل خروجك", "err", 7000));
 let lastNotifKey = null;
 function updateBell() {
   const b = $("#nbadge"); if (!b) return;
@@ -71,7 +73,7 @@ function updateBell() {
   const newest = state.notifs[0];
   const key = newest ? newest.id : "none";
   if (lastNotifKey === null) { lastNotifKey = key; return; }
-  if (key !== lastNotifKey && newest && !newest.read) toast("إشعار جديد من المدير: " + (newest.text || "").slice(0, 60), "inf", 6000);
+  if (key !== lastNotifKey && newest && !newest.read) noteBox(newest.text || "", newest.kind === "plan" ? "إشعار من المدير" : "رسالة من المدير");
   lastNotifKey = key;
 }
 function openNotifs() {
@@ -97,3 +99,9 @@ watchAuth(
   () => { signedIn = false; renderLogin(); },
   e => { signedIn = false; renderLogin(authErrorText(e)); }
 );
+
+// زر تبديل المظهر (داكن/فاتح) في الشريط العلوي وشاشة الدخول
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-themebtn]"); if (!b) return;
+  setPref(effective() === "dark" ? "light" : "dark");
+});

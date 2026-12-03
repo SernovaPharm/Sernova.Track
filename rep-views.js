@@ -3,7 +3,7 @@ import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
 import { getInstallEvent, clearInstallEvent } from "./rep-install.js";
 import { getValidPosition } from "./rep-gps.js";
 import { $, $$, toast, openSheet, confirmBox, skeleton, empty, locBadge, chipInput } from "./rep-ui.js";
-import { parseDoctorRows, haversine, esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
+import { stripDr, parseDoctorRows, haversine, esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
 import { DAYS, VISIT_KIND, MATCH_RADIUS_M, PIN_LENGTH } from "./shared-constants.js";
 
 // صورة المندوب أو الأحرف الأولى من اسمه
