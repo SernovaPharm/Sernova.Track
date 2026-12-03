@@ -10,7 +10,27 @@ import { PIN_LENGTH } from "./shared-constants.js";
 const TABS = [["today", "اليوم", "bi-house-door", viewToday], ["plan", "الخطة", "bi-calendar-week", viewPlan], ["doctors", "الأطباء", "bi-people", viewDoctors], ["history", "السجل", "bi-clock-history", viewHistory]];
 let tab = "today", signedIn = false;
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// تحديث تلقائي: يفحص وجود نسخة جديدة عند الفتح وكل 30 دقيقة وعند الرجوع للتطبيق،
+// وعند تفعيل نسخة جديدة يعيد تحميل الصفحة تلقائيًا ليأخذ المندوب آخر إصدار دون إعادة تثبيت.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    reg.update().catch(() => {});
+    setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  let hadController = !!navigator.serviceWorker.controller, swReloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController) { hadController = true; return; } // أول تفعيل بعد التثبيت وليس تحديثًا
+    if (swReloaded) return; swReloaded = true;
+    // لا يقطع نموذجًا مفتوحًا (مثل شاشة تسجيل زيارة): ينتظر إغلاقه حتى 5 دقائق ثم يحدّث
+    let waited = 0;
+    const tryReload = () => {
+      if (!document.querySelector(".sheet-bg") || waited >= 300000) location.reload();
+      else { waited += 3000; setTimeout(tryReload, 3000); }
+    };
+    tryReload();
+  });
+}
 window.addEventListener("pt-error", e => toast(e.detail, "err", 6000));
 
 function renderLogin(err = "") {
