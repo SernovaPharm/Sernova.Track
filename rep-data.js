@@ -93,10 +93,7 @@ function stopListeners() {
   state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.products = []; state.notifs = []; state.ready = { d: false, p: false, v: false };
 }
 
-export function addLog(action, details) {
-  if (!state.uid) return;
-  setDoc(doc(collection(db, "logs")), { uid: state.uid, repId: state.repId, name: state.rep?.name || "", action, details, serverTime: serverTimestamp() }).catch(() => {});
-}
+export function addLog(action, details) {} // السجل متوقف: لا تخزين في Firestore
 
 /* ---------- الأطباء ---------- */
 export async function saveDoctor(form, existingId) {

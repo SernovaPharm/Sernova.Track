@@ -77,10 +77,8 @@ export async function plansRange(from, to) {
   return new Map(s.docs.map(d => [d.id, normPlan(d.id, d.data())]));
 }
 
-export function log(action, details = {}) {
-  if (!state.uid) return;
-  setDoc(doc(collection(db, "logs")), { uid: state.uid, name: state.me?.name || "", action, details, serverTime: serverTimestamp() }).catch(() => {});
-}
+// سجل العمليات متوقف: لا يُخزَّن شيء في Firestore حتى لا يستهلك مساحة
+export function log(action, details = {}) {}
 
 /* ---------- حسابات المناديب (بدون تسجيل خروج المدير) ---------- */
 async function createAuthUser(email, pin) {
@@ -144,7 +142,31 @@ export async function saveDoctor(f, existingId) {
   await fast(setDoc(doc(db, "doctors", key), { ...base, source: "المدير", refLocation: null, createdAt: serverTimestamp() }));
   log("add_doctor", { doctorId: key }); return key;
 }
-export async function deleteDoctor(id) { await fast(deleteDoc(doc(db, "doctors", id))); log("delete_doctor", { doctorId: id }); }
+async function refsWhere(col, field, val) {
+  const sn = await getDocs(query(collection(db, col), where(field, "==", val)));
+  return sn.docs.map(d => d.ref || doc(db, col, d.id));
+}
+async function commitDeletes(refs) {
+  for (const part of chunk(refs, 400)) { const b = writeBatch(db); part.forEach(r => b.delete(r)); await b.commit(); }
+}
+const hasItems = days => Object.values(days || {}).some(a => Array.isArray(a) && a.length);
+// حذف الطبيب يمسح زياراته ويشيله من الخطط (والخطة الفارغة تُمسح)
+export async function deleteDoctor(id) {
+  const d = state.doctors.get(id);
+  const visits = await refsWhere("visits", "doctorId", id);
+  let plans = [];
+  if (d && d.repId) { const sn = await getDocs(query(collection(db, "plans"), where("repId", "==", d.repId))); plans = sn.docs.map(x => ({ id: x.id, ...x.data() })); }
+  else plans = [...state.plans.values()];
+  const dels = [...visits], ups = [];
+  plans.forEach(p => {
+    const days = {}; let hit = false;
+    Object.entries(p.days || {}).forEach(([k, arr]) => { if (!Array.isArray(arr)) return; const keep = arr.filter(x => x && x.doctorId !== id); if (keep.length !== arr.length) hit = true; days[k] = keep; });
+    if (!hit) return;
+    if (hasItems(days)) ups.push([doc(db, "plans", p.id), days]); else dels.push(doc(db, "plans", p.id));
+  });
+  await commitDeletes([doc(db, "doctors", id), ...dels]);
+  for (const [r, days] of ups) await updateDoc(r, { days });
+}
 export async function resetRefLocation(id) { await updateDoc(doc(db, "doctors", id), { refLocation: null, refSetAt: null, refVisitId: null }); log("reset_ref", { doctorId: id }); }
 export async function importDoctors(items, defaultRepId, onProgress = () => {}) {
   const byCode = new Map([...state.reps.values()].map(r => [r.code, r]));
@@ -206,11 +228,38 @@ export async function deleteProduct(id) { await fast(deleteDoc(doc(db, "products
 
 /* ---------- حذف مندوب ---------- */
 export async function deleteRep(rep) {
-  const b = writeBatch(db);
-  b.delete(doc(db, "users", rep.id));
-  if (rep.code) b.delete(doc(db, "loginIndex", rep.code));
-  if (rep.authUid) b.delete(doc(db, "profiles", rep.authUid));
-  await b.commit(); log("delete_rep", { repId: rep.id, code: rep.code });
+  const refs = [doc(db, "users", rep.id)];
+  if (rep.code) refs.push(doc(db, "loginIndex", rep.code));
+  if (rep.authUid) refs.push(doc(db, "profiles", rep.authUid));
+  const [v, p, n, pf] = await Promise.all([refsWhere("visits", "repId", rep.id), refsWhere("plans", "repId", rep.id), refsWhere("notifs", "repId", rep.id), refsWhere("profiles", "repId", rep.id)]);
+  const seen = new Set(), all = [...refs, ...v, ...p, ...n, ...pf].filter(r => { const k = r.path || (r.col + "/" + r.id); if (seen.has(k)) return false; seen.add(k); return true; });
+  await commitDeletes(all);
+}
+// تنظيف البيانات اليتيمة: كل ما لا ينتمي لمندوب أو طبيب موجود الآن
+export async function cleanupData(onStep = () => {}) {
+  const ids = async col => new Set((await getDocs(collection(db, col))).docs.map(d => d.id));
+  onStep("قراءة المناديب والأطباء...");
+  const reps = await ids("users"), docs = await ids("doctors");
+  const counts = { plans: 0, plansFixed: 0, visits: 0, notifs: 0, logs: 0 };
+  onStep("الخطط...");
+  const dels = [], ups = [];
+  (await getDocs(collection(db, "plans"))).docs.forEach(x => {
+    const p = x.data();
+    if (!reps.has(p.repId)) { dels.push(doc(db, "plans", x.id)); counts.plans++; return; }
+    const days = {}; let hit = false;
+    Object.entries(p.days && typeof p.days === "object" ? p.days : {}).forEach(([k, arr]) => { if (!Array.isArray(arr)) { hit = true; return; } const keep = arr.filter(i => i && docs.has(i.doctorId)); if (keep.length !== arr.length) hit = true; days[k] = keep; });
+    if (!hit) return;
+    if (hasItems(days)) { ups.push([doc(db, "plans", x.id), days]); counts.plansFixed++; } else { dels.push(doc(db, "plans", x.id)); counts.plans++; }
+  });
+  onStep("الزيارات...");
+  (await getDocs(collection(db, "visits"))).docs.forEach(x => { const v = x.data(); if (!reps.has(v.repId) || !docs.has(v.doctorId)) { dels.push(doc(db, "visits", x.id)); counts.visits++; } });
+  onStep("الإشعارات والسجل...");
+  (await getDocs(collection(db, "notifs"))).docs.forEach(x => { if (!reps.has(x.data().repId)) { dels.push(doc(db, "notifs", x.id)); counts.notifs++; } });
+  (await getDocs(collection(db, "logs"))).docs.forEach(x => { dels.push(doc(db, "logs", x.id)); counts.logs++; });
+  onStep("جاري المسح...");
+  await commitDeletes(dels);
+  for (const [r, days] of ups) await updateDoc(r, { days });
+  return counts;
 }
 
 /* ---------- بيانات تجريبية ---------- */
