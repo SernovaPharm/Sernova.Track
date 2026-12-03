@@ -1,7 +1,6 @@
 import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding } from "./rep-data.js";
 import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu, avatarHtml } from "./rep-views.js";
 import { $, $$, toast, openSheet } from "./rep-ui.js";
-import "./rep-install.js";
 import { esc } from "./shared-utils.js";
 import { brandMark } from "./shared-branding.js";
 import { PIN_LENGTH } from "./shared-constants.js";

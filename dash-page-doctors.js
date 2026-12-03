@@ -80,7 +80,7 @@ function importModal() {
         $("#im-file", w).onchange = async e => {
           const file = e.target.files[0]; if (!file) return;
           try {
-            const wb = /\.csv$/i.test(file.name) ? XLSX.read(await file.text(), { type: "string" }) : XLSX.read(await file.arrayBuffer(), { type: "array" });
+            const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
             const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false });
             parsed = parseDoctorRows(rows, new Set([...state.doctors.values()].map(d => d.key || d.id)));
           } catch (x) { $("#im-prev", w).innerHTML = `<div class="alert alert-danger">تعذر قراءة الملف</div>`; return; }

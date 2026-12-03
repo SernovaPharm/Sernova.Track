@@ -116,24 +116,6 @@ export async function saveDoctor(form, existingId) {
   addLog("add_doctor", { doctorId: key });
   return key;
 }
-export async function importMyDoctors(items, onProgress = () => {}) {
-  const ok = items.filter(i => i.state === "ok");
-  let saved = 0, skipped = 0;
-  for (const i of ok) {
-    try {
-      const ex = await getDoc(doc(db, "doctors", i.id)).catch(() => "deny");
-      if (ex === "deny" || (ex && ex.exists())) { skipped++; }
-      else {
-        await setDoc(doc(db, "doctors", i.id), { name: i.name, area: i.area, key: i.id, specialty: i.specialty, address: i.address, phone: i.phone,
-          repId: state.repId, repName: state.rep.name, source: "المندوب (إكسل)", refLocation: null, createdAt: serverTimestamp() });
-        saved++;
-      }
-    } catch (e) { skipped++; }
-    onProgress(saved + skipped, ok.length);
-  }
-  addLog("import_doctors", { count: saved });
-  return { saved, skipped };
-}
 export async function removeDoctor(id) { await deleteDoc(doc(db, "doctors", id)); addLog("delete_doctor", { doctorId: id }); }
 
 /* ---------- الخطط ---------- */
