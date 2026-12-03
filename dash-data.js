@@ -98,12 +98,19 @@ export async function createRep(f) {
   const code = normCode(f.code), name = f.name.trim();
   if (!name || !code) throw new Error("الاسم والكود مطلوبان");
   if (!pinOk(f.pin)) throw new Error(`الرقم السري المبدئي يجب أن يكون ${PIN_LENGTH} أرقام`);
-  if ((await getDoc(doc(db, "loginIndex", code))).exists()) throw new Error("كود المندوب مستخدم بالفعل");
-  const uid = await createAuthUser(repEmail(code), f.pin);
+  // الكود مستخدم فقط لو فيه مندوب حالي بنفس الكود (فهرس قديم متبقي من مندوب محذوف لا يمنع)
+  if ([...state.reps.values()].some(r => r.code === code)) throw new Error("كود المندوب مستخدم بالفعل");
+  let email = repEmail(code), uid;
+  try { uid = await createAuthUser(email, f.pin); }
+  catch (e) {
+    if (!String(e.code || "").includes("email-already-in-use")) throw e;
+    email = repEmail(code, Date.now().toString(36)); // حساب دخول قديم لمندوب محذوف: ننشئ حسابًا جديدًا
+    uid = await createAuthUser(email, f.pin);
+  }
   const b = writeBatch(db);
   b.set(doc(db, "users", uid), { name, code, phone: f.phone.trim(), area: f.area.trim(), email: (f.email || "").trim(), status: "active", authUid: uid, createdAt: serverTimestamp() });
   b.set(doc(db, "profiles", uid), { role: "rep", repId: uid });
-  b.set(doc(db, "loginIndex", code), { email: repEmail(code), repId: uid });
+  b.set(doc(db, "loginIndex", code), { email, repId: uid });
   await b.commit(); log("create_rep", { repId: uid, code });
   return uid;
 }

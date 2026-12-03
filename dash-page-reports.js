@@ -102,7 +102,7 @@ function printReport(title, rep) {
   root.innerHTML = `<div class="pr-head">${br.logo ? `<img src="${br.logo}" alt="">` : ""}<div style="flex:1"><h2>${esc(br.name)}</h2><h4>${esc(title)}</h4>
     <div class="pr-sub">الفترة: ${rep.from} إلى ${rep.to} · أُصدر بتاريخ ${new Date().toLocaleDateString("ar-EG-u-nu-latn")}</div></div></div>
     ${rep.parts.map(p => `<h3>${esc(p.name)} (${p.rows.length})</h3><table class="pr-tbl"><thead><tr>${p.headers.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${p.rows.length ? p.rows.map(rw => `<tr>${rw.map(c => `<td>${cell(c)}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${p.headers.length}" style="text-align:center;color:#777">لا توجد بيانات</td></tr>`}</tbody></table>`).join("")}
-    <div class="pr-foot">${esc(br.name)} — نظام متابعة المناديب</div>`;
+    <div class="pr-foot">${esc(br.name)} — نظام متابعة المناديب · طُبع في ${new Date().toLocaleString("ar-EG-u-nu-latn")}</div>`;
   document.body.classList.add("printing");
   window.onafterprint = () => document.body.classList.remove("printing");
   setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove("printing"), 800); }, 60);

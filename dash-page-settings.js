@@ -1,4 +1,4 @@
-import { state, seedDemo, recentLogs, saveProduct, deleteProduct, subscribe as stateSub, errText, updateBranding } from "./dash-data.js";
+import { state, saveProduct, deleteProduct, subscribe as stateSub, errText, updateBranding } from "./dash-data.js";
 import { $, $$, toast, confirmBox, dataTable, skeleton, modal } from "./dash-ui.js";
 import { esc, toDate } from "./shared-utils.js";
 import { compressLogo } from "./shared-branding.js";
@@ -10,13 +10,10 @@ const ACTIONS = { create_rep: "إنشاء مندوب", update_rep: "تعديل �
 export default {
   title: "الإعدادات",
   async render(host) {
-    if (host.dataset.built === "1" && host.querySelector("#st-logs")) return;
+    if (host.dataset.built === "1" && host.querySelector("#pr-list")) return;
     host.dataset.built = "1";
-    host.innerHTML = `<div class="row g-3"><div class="col-lg-6"><div class="card-x"><h6>معلومات النظام</h6>
-      <table class="table table-sm mb-0"><tbody><tr><th>المستخدم</th><td>${esc(state.me.email)}</td></tr><tr><th>مشروع Firebase</th><td>${esc(firebaseConfig.projectId)}</td></tr>
-      <tr><th>نصف قطر المطابقة</th><td>${MATCH_RADIUS_M} متر</td></tr><tr><th>أقصى دقة GPS مقبولة</th><td>${MAX_ACCURACY_M} متر (${GPS_ATTEMPTS} محاولات)</td></tr>
-      <tr><th>الأسبوع</th><td>السبت إلى الخميس، والجمعة إجازة</td></tr></tbody></table>
-      <button class="btn btn-soft btn-sm mt-3" id="st-diag"><i class="bi bi-shield-check ms-1"></i> فحص الصلاحيات</button><div id="st-diag-out" class="small mt-2"></div></div></div>
+    host.innerHTML = `<div class="row g-3"><div class="col-12"><div class="card-x"><h6>فحص الصلاحيات</h6>
+      <button class="btn btn-soft btn-sm" id="st-diag"><i class="bi bi-shield-check ms-1"></i> فحص الصلاحيات</button><div id="st-diag-out" class="small mt-2"></div></div></div>
       <div class="col-12"><div class="card-x"><h6>هوية الشركة (تظهر في شاشات الدخول وأعلى التطبيق وعلى التقارير المطبوعة)</h6>
       <div class="row g-3 align-items-end">
         <div class="col-md-5"><label class="form-label">اسم الشركة / التطبيق</label><input id="br-name" class="form-control" maxlength="60" value="${esc(state.branding.name)}" placeholder="مثال: سرنوفا فارما"></div>
@@ -24,12 +21,10 @@ export default {
         <div class="col-md-3"><button class="btn btn-gold w-100" id="br-save"><i class="bi bi-check2 ms-1"></i> حفظ الهوية</button></div></div>
       <div class="d-flex align-items-center gap-3 mt-3"><span id="br-prev">${state.branding.logo ? `<img src="${state.branding.logo}" alt="" style="max-height:56px;max-width:110px;object-fit:contain;border:1px solid var(--line);border-radius:8px;padding:4px">` : '<span class="text-secondary small">لا يوجد شعار محفوظ</span>'}</span>
       <small class="text-secondary">لإزالة الشعار: احفظ بدون اختيار صورة مع ترك حقل الملف فارغًا لن يغيّر الشعار — للإزالة اضغط <a href="#" id="br-clear">إزالة الشعار</a>.</small></div></div></div>
-      <div class="col-lg-6"><div class="card-x"><h6>بيانات تجريبية</h6><p class="small text-secondary">ينشئ مندوبين تجريبيين (الكود demo1 وdemo2 والـ PIN 123456) مع أطباء وخطة الأسبوع الحالي وبعض الزيارات، لتجربة النظام. يمكن إيقاف حساباتهم لاحقًا من صفحة المناديب.</p>
-      <button class="btn btn-gold" id="st-demo"><i class="bi bi-database-add ms-1"></i> تحميل البيانات التجريبية</button><div id="st-msg" class="small mt-2"></div></div></div></div>
+      </div>
       <div class="card-x"><div class="d-flex justify-content-between align-items-center mb-2"><h6 class="mb-0">المنتجات التي يعرضها المناديب</h6>
       <button class="btn btn-gold btn-sm" id="pr-add"><i class="bi bi-plus-lg ms-1"></i> إضافة منتج</button></div>
-      <p class="small text-secondary">تظهر هذه المنتجات للمندوب كاقتراحات جاهزة أثناء تسجيل الزيارة.</p><div id="pr-list"></div></div>
-      <div class="card-x"><h6>آخر العمليات</h6><div id="st-logs">${skeleton(1)}</div></div>`;
+      <p class="small text-secondary">تظهر هذه المنتجات للمندوب كاقتراحات جاهزة أثناء تسجيل الزيارة.</p><div id="pr-list"></div></div>`;
     const drawProducts = () => {
       if (!$("#pr-list", host)) { if (unsub) unsub(); return; } // غادرنا الصفحة: أوقف الاشتراك
       const L = [...state.products.values()].sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
@@ -75,19 +70,5 @@ export default {
       try { await setDoc(doc(db, "settings", "branding"), { name: state.branding.name || "PharmaTrack" }, { merge: true }); row(true, "كتابة هوية الشركة: تعمل"); } catch (e) { row(false, "كتابة هوية الشركة مرفوضة: " + (e.code || e.message) + " (انشر ملف firestore.rules الجديد وتأكد من ملف المدير)"); }
       out.innerHTML = rows.join("");
     };
-    $("#st-demo", host).onclick = async () => {
-      if (!(await confirmBox("سيتم إنشاء حسابات مندوبين تجريبيين وبيانات تجريبية. متابعة؟"))) return;
-      const b = $("#st-demo", host); b.disabled = true;
-      try { await seedDemo(m => $("#st-msg", host).textContent = m); $("#st-msg", host).textContent = ""; toast("تم تحميل البيانات التجريبية", "ok"); }
-      catch (e) { $("#st-msg", host).innerHTML = `<span class="text-danger">${esc(errText(e))}</span>`; } finally { b.disabled = false; }
-    };
-    try {
-      const logs = await recentLogs(60);
-      dataTable($("#st-logs", host), [
-        { t: "الوقت", render: l => l.serverTime ? toDate(l.serverTime).toLocaleString("ar-EG-u-nu-latn") : "—", val: l => toDate(l.serverTime)?.getTime() || 0 },
-        { t: "المستخدم", render: l => esc(l.name || l.repId || "—") },
-        { t: "العملية", render: l => esc(ACTIONS[l.action] || l.action) }
-      ], logs, { sortIdx: 0, sortDir: -1 });
-    } catch (e) { $("#st-logs", host).innerHTML = `<div class="text-danger small">${esc(errText(e))}</div>`; }
   }
 };
