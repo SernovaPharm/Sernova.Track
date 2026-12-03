@@ -1,12 +1,7 @@
 // Service Worker: يخزن الواجهة ليعمل التطبيق دون إنترنت. بيانات Firestore تُخزَّن بواسطة Firestore نفسه.
-const VERSION = "pt-rep-v1";
-const SHELL = [
-  "./", "./index.html", "./manifest.webmanifest", "./css/app.css",
-  "./js/app.js", "./js/data.js", "./js/gps.js", "./js/ui.js", "./js/views.js",
-  "../shared/firebase-config.js", "../shared/fb.js", "../shared/constants.js", "../shared/utils.js",
-  "./icons/icon-192.png", "./icons/icon-512.png"
-];
-const CDN_HOSTS = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com", "www.gstatic.com"];
+const VERSION = "pt-rep-v3";
+const SHELL = ["./rep.html", "./rep.webmanifest", "./rep.css", "./rep-app.js", "./rep-data.js", "./rep-gps.js", "./rep-ui.js", "./rep-views.js", "./rep-install.js", "./shared-firebase-config.js", "./shared-fb.js", "./shared-constants.js", "./shared-utils.js", "./shared-branding.js", "./icon-192.png", "./icon-512.png"];
+const CDN_HOSTS = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com", "www.gstatic.com", "cdn.sheetjs.com"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));

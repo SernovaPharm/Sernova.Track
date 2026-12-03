@@ -1,4 +1,5 @@
 import { auth, db } from "./shared-firebase-config.js";
+import { loadBranding } from "./shared-branding.js";
 import {
   collection, doc, getDoc, setDoc, query, where, onSnapshot, writeBatch, serverTimestamp, deleteDoc, updateDoc,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword, reauthenticateWithCredential, EmailAuthProvider
@@ -6,7 +7,7 @@ import {
 import { normCode, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey } from "./shared-utils.js";
 import { MATCH_RADIUS_M } from "./shared-constants.js";
 
-export const state = { uid: null, repId: null, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], listeners: [], ready: { d: false, p: false, v: false } };
+export const state = { uid: null, repId: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], listeners: [], ready: { d: false, p: false, v: false } };
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 function notify() { subs.forEach(f => f()); }
@@ -115,6 +116,24 @@ export async function saveDoctor(form, existingId) {
   addLog("add_doctor", { doctorId: key });
   return key;
 }
+export async function importMyDoctors(items, onProgress = () => {}) {
+  const ok = items.filter(i => i.state === "ok");
+  let saved = 0, skipped = 0;
+  for (const i of ok) {
+    try {
+      const ex = await getDoc(doc(db, "doctors", i.id)).catch(() => "deny");
+      if (ex === "deny" || (ex && ex.exists())) { skipped++; }
+      else {
+        await setDoc(doc(db, "doctors", i.id), { name: i.name, area: i.area, key: i.id, specialty: i.specialty, address: i.address, phone: i.phone,
+          repId: state.repId, repName: state.rep.name, source: "المندوب (إكسل)", refLocation: null, createdAt: serverTimestamp() });
+        saved++;
+      }
+    } catch (e) { skipped++; }
+    onProgress(saved + skipped, ok.length);
+  }
+  addLog("import_doctors", { count: saved });
+  return { saved, skipped };
+}
 export async function removeDoctor(id) { await deleteDoc(doc(db, "doctors", id)); addLog("delete_doctor", { doctorId: id }); }
 
 /* ---------- الخطط ---------- */
@@ -137,6 +156,15 @@ export async function savePlan(weekStart, days, submit) {
 // يتجاهل الانتظار الطويل عند انقطاع الإنترنت (الكتابة محفوظة محليًا وتُزامَن لاحقًا)
 function raceOffline(p, ms = 4000) {
   return Promise.race([p, new Promise(r => setTimeout(() => r("queued"), ms))]);
+}
+
+/* ---------- الصورة الشخصية ---------- */
+export async function savePhoto(dataUrl) {
+  if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) throw new Error("الصورة غير صالحة");
+  if (dataUrl.length > 400000) throw new Error("الصورة كبيرة. جرب صورة أخرى");
+  await updateDoc(doc(db, "users", state.repId), { photo: dataUrl });
+  state.rep.photo = dataUrl;
+  addLog("update_photo", {});
 }
 
 /* ---------- الزيارات ---------- */
@@ -183,3 +211,6 @@ export async function saveVisit({ doctor, kind, planDate, products, samples, not
   addLog("visit", { visitId: vref.id, doctorId: doctor.id, locationStatus: ev.status });
   return { id: vref.id, locationStatus: ev.status, distance: ev.distance, queued: r === "queued" };
 }
+
+// هوية الشركة
+export async function initBranding() { try { state.branding = await loadBranding(); } catch (e) {} }

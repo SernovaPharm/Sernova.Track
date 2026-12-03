@@ -1,4 +1,5 @@
 import { app, auth, db, firebaseConfig } from "./shared-firebase-config.js";
+import { loadBranding, writeBranding } from "./shared-branding.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, onSnapshot, writeBatch, serverTimestamp,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, getAuth, initializeApp, deleteApp
@@ -6,7 +7,7 @@ import {
 import { normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems, S, validDayKey } from "./shared-utils.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 
-export const state = { uid: null, me: null, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], products: new Map(), ready: {}, cacheFrom: null, unsubs: [], errors: {} };
+export const state = { uid: null, me: null, branding: { name: 'PharmaTrack', logo: '' }, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], products: new Map(), ready: {}, cacheFrom: null, unsubs: [], errors: {} };
 
 // توحيد الوثائق القديمة/الناقصة حتى لا يكسر حقل مفقود العرض
 const normRep = (id, x) => ({ id, ...x, name: S(x.name), code: S(x.code), area: S(x.area), phone: S(x.phone), email: S(x.email), status: S(x.status) });
@@ -276,3 +277,7 @@ export async function recentLogs(n = 60) {
   const s = await getDocs(query(collection(db, "logs"), orderBy("serverTime", "desc"), limit(n)));
   return s.docs.map(d => ({ id: d.id, ...d.data() }));
 }
+
+// هوية الشركة
+export async function initBranding() { try { state.branding = await loadBranding(); } catch (e) {} }
+export async function updateBranding(data) { state.branding = await writeBranding(data); log("save_branding", { name: state.branding.name }); return state.branding; }

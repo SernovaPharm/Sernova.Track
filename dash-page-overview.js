@@ -1,6 +1,6 @@
 import { state } from "./dash-data.js";
 import { summarize, dailySeries, byRep, byArea, dateRange } from "./dash-analytics.js";
-import { $, kpi, chart, filterBar, bindFilters, skeleton, empty, destroyCharts } from "./dash-ui.js";
+import { $, pageHead, kpi, chart, filterBar, bindFilters, skeleton, empty, destroyCharts } from "./dash-ui.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
 import { addDays, weekStartOf, fmtShortDate } from "./shared-utils.js";
 import { COLORS } from "./shared-constants.js";
@@ -14,7 +14,7 @@ export default {
     const lbl = single && f.from === t ? "اليوم" : "في الفترة";
     const S = summarize(state.plans, state.visits, f.from, f.to, t, f);
     const reps = repsList();
-    host.innerHTML = filterBar({ reps, areas: areasList(), f }) + `
+    host.innerHTML = pageHead("ملخص الأداء", "نظرة عامة على المناديب والزيارات " + (single && f.from === t ? "اليوم" : "في الفترة المحددة")) + filterBar({ reps, areas: areasList(), f }) + `
       <div class="row g-3 mb-3">
         ${kpi("bi-people", reps.length, "إجمالي المناديب")}
         ${kpi("bi-person-check", S.activeReps, `المناديب النشطون ${lbl}`, "ok")}

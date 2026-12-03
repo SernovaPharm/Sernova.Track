@@ -1,11 +1,35 @@
-import { state, subscribe, getPlan, savePlan, saveDoctor, removeDoctor, saveVisit, overdueItems, todayItems, visitedSet, changePin, logout, authErrorText } from "./rep-data.js";
+import { state, subscribe, getPlan, savePlan, saveDoctor, removeDoctor, importMyDoctors, saveVisit, overdueItems, todayItems, visitedSet, changePin, logout, authErrorText, savePhoto } from "./rep-data.js";
+import { getInstallEvent, clearInstallEvent } from "./rep-install.js";
 import { getValidPosition } from "./rep-gps.js";
 import { $, $$, toast, openSheet, confirmBox, skeleton, empty, locBadge, chipInput } from "./rep-ui.js";
-import { esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
+import { parseDoctorRows, esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
 import { DAYS, VISIT_KIND, MATCH_RADIUS_M, PIN_LENGTH } from "./shared-constants.js";
 
-let installEvt = null;
-window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; });
+// صورة المندوب أو الأحرف الأولى من اسمه
+export function avatarHtml(rep, size = 40) {
+  const st = `width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex:none`;
+  if (rep?.photo) return `<img src="${rep.photo}" alt="" style="${st}">`;
+  const init = (rep?.name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
+  return `<span class="avatar-fb" style="${st};display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:${Math.round(size * .38)}px">${esc(init)}</span>`;
+}
+// يضغط الصورة ويصغّرها إلى مربع صغير بصيغة JPEG
+function compressImage(file, size = 160) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = c.height = size;
+      const x = c.getContext("2d");
+      const m = Math.min(img.width, img.height), sx = (img.width - m) / 2, sy = (img.height - m) / 2;
+      x.drawImage(img, sx, sy, m, m, 0, 0, size, size);
+      URL.revokeObjectURL(img.src);
+      res(c.toDataURL("image/jpeg", .72));
+    };
+    img.onerror = () => rej(new Error("تعذر قراءة الصورة"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+
 
 /* ===================== اليوم ===================== */
 export function viewToday(el) {
@@ -196,7 +220,8 @@ const dv = { q: "" };
 export function viewDoctors(el) {
   if (!state.ready.d) { el.innerHTML = skeleton(5); return; }
   el.innerHTML = `<div class="pcard"><div class="d-flex gap-2 mb-3"><input id="dq" class="form-control" placeholder="بحث بالاسم أو المنطقة..." value="${esc(dv.q)}">
-    <button class="btn btn-gold" id="d-add" style="white-space:nowrap"><i class="bi bi-plus-lg"></i> طبيب</button></div><div id="dlist"></div></div>`;
+    <button class="btn btn-gold" id="d-add" style="white-space:nowrap"><i class="bi bi-plus-lg"></i> طبيب</button>
+    <button class="btn btn-soft" id="d-imp" style="white-space:nowrap" title="استيراد من إكسل"><i class="bi bi-file-earmark-arrow-up"></i></button></div><div id="dlist"></div></div>`;
   const draw = () => {
     const q = normText(dv.q);
     const L = [...state.doctors.values()].filter(d => !q || normText(d.name).includes(q) || normText(d.area).includes(q)).sort((a, b) => S(a.name).localeCompare(S(b.name), "ar"));
@@ -207,7 +232,39 @@ export function viewDoctors(el) {
   draw();
   $("#dq", el).oninput = e => { dv.q = e.target.value; draw(); };
   $("#d-add", el).onclick = () => doctorForm(null);
+  $("#d-imp", el).onclick = importForm;
   $("#dlist", el).addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) doctorForm(state.doctors.get(b.dataset.id)); });
+}
+function loadSheetJS() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"; s.onload = res; s.onerror = () => rej(new Error("لازم إنترنت عشان تقرا ملف الإكسل")); document.head.appendChild(s); });
+}
+function importForm() {
+  let parsed = null;
+  openSheet(`<h5 class="fw-bold mb-2" style="color:var(--navy)">رفع أطبائي من إكسل</h5>
+    <p class="small text-secondary">ملف فيه أعمدة: اسم الطبيب، المنطقة (مطلوبين)، التخصص، العنوان، الهاتف. كل الأطباء هيتسجلوا باسمك انت بس.</p>
+    <input type="file" id="im-file" class="form-control mb-2" accept=".xlsx,.xls,.csv"><div id="im-prev"></div>
+    <button class="btn btn-gold w-100 mt-2" id="im-ok" disabled>حفظ</button>`,
+    (sh, close) => {
+      $("#im-file", sh).onchange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try {
+          await loadSheetJS();
+          const wb = /\.csv$/i.test(f.name) ? XLSX.read(await f.text(), { type: "string" }) : XLSX.read(await f.arrayBuffer(), { type: "array" });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false });
+          parsed = parseDoctorRows(rows, new Set([...state.doctors.values()].map(d => d.key || d.id)));
+        } catch (x) { $("#im-prev", sh).innerHTML = `<div class="alert alert-danger py-2">${esc(x.message || "تعذر قراءة الملف")}</div>`; return; }
+        if (parsed.error) { $("#im-prev", sh).innerHTML = `<div class="alert alert-danger py-2">${esc(parsed.error)}</div>`; return; }
+        const c = s => parsed.items.filter(i => i.state === s).length, ok = c("ok");
+        $("#im-prev", sh).innerHTML = `<div class="small">جاهز <b>${ok}</b> · ناقص <b>${c("incomplete")}</b> · مكرر <b>${c("dupfile") + c("dupdb")}</b></div>`;
+        $("#im-ok", sh).disabled = !ok; $("#im-ok", sh).textContent = `حفظ ${ok} طبيب`;
+      };
+      $("#im-ok", sh).onclick = async () => {
+        const b = $("#im-ok", sh); b.disabled = true;
+        try { const r = await importMyDoctors(parsed.items, (d, t) => b.textContent = `جاري الحفظ ${d}/${t}`); close(); toast(`تم حفظ ${r.saved} طبيب` + (r.skipped ? ` (تخطّيت ${r.skipped})` : ""), "ok"); }
+        catch (e) { toast(authErrorText(e), "err"); b.disabled = false; }
+      };
+    });
 }
 function doctorForm(d) {
   openSheet(`<h5 class="fw-bold mb-3" style="color:var(--navy)">${d ? "تعديل طبيب" : "إضافة طبيب"}</h5>
@@ -258,12 +315,31 @@ export function viewHistory(el) {
 
 /* ===================== القائمة ===================== */
 export function openMenu() {
-  openSheet(`<div class="text-center mb-3"><div class="av vitem mx-auto" style="width:60px;height:60px;padding:0;justify-content:center;border:0"><i class="bi bi-person-circle" style="font-size:2rem"></i></div>
+  openSheet(`<div class="text-center mb-3"><div class="mx-auto mb-1" style="width:64px;height:64px">${avatarHtml(state.rep, 64)}</div>
     <div class="fw-bold mt-2">${esc(state.rep.name)}</div><small class="text-secondary">كود: ${esc(state.rep.code)} · ${esc(state.rep.area || "")}</small></div>
-    ${installEvt ? '<button class="btn btn-soft w-100 mb-2" id="m-install"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق على الهاتف</button>' : '<div class="small text-secondary text-center mb-2">للتثبيت: من قائمة المتصفح اختر "إضافة إلى الشاشة الرئيسية".</div>'}
+    <button class="btn btn-soft w-100 mb-2" id="m-photo"><i class="bi bi-camera ms-1"></i> ${state.rep.photo ? "تغيير الصورة الشخصية" : "إضافة صورة شخصية"}</button>
+    <input type="file" id="m-photofile" accept="image/*" hidden>
+    <button class="btn btn-gold w-100 mb-2" id="m-install"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق على الشاشة الرئيسية</button>
     <button class="btn btn-soft w-100 mb-2" id="m-pin"><i class="bi bi-key ms-1"></i> تغيير الرقم السري</button>
     <button class="btn btn-danger w-100" id="m-out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button>`, (sh, close) => {
-    const inst = $("#m-install", sh); if (inst) inst.onclick = async () => { installEvt.prompt(); await installEvt.userChoice; installEvt = null; close(); };
+    $("#m-install", sh).onclick = async () => {
+      const installEvt = getInstallEvent(); if (installEvt) { clearInstallEvent(); installEvt.prompt(); await installEvt.userChoice.catch(() => {}); close(); return; }
+      close(); openSheet(`<h5 class="fw-bold mb-3"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق</h5>
+        <div class="nitem"><i class="bi bi-android2"></i><div><div class="nt">أندرويد (كروم)</div><small>اضغط قائمة النقاط ⋮ أعلى المتصفح ثم "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".</small></div></div>
+        <div class="nitem"><i class="bi bi-apple"></i><div><div class="nt">آيفون (سفاري)</div><small>اضغط زرار المشاركة (مربع بسهم لأعلى) ثم "إضافة إلى الشاشة الرئيسية" ثم "إضافة".</small></div></div>
+        <div class="nitem"><i class="bi bi-laptop"></i><div><div class="nt">كمبيوتر</div><small>من شريط العنوان اضغط أيقونة التثبيت، أو من قائمة المتصفح "تثبيت PharmaTrack".</small></div></div>
+        <button class="btn btn-soft w-100 mt-2" data-close>فهمت</button>`);
+    };
+    const pf = $("#m-photofile", sh);
+    $("#m-photo", sh).onclick = () => pf.click();
+    pf.onchange = async () => {
+      const f = pf.files && pf.files[0]; if (!f) return;
+      try {
+        const url = await compressImage(f);
+        await savePhoto(url);
+        state.rep.photo = url; toast("تم حفظ صورتك", "ok"); close(); openMenu();
+      } catch (e) { toast(authErrorText(e) || e.message, "err"); }
+    };
     $("#m-out", sh).onclick = async () => { close(); await logout(); };
     $("#m-pin", sh).onclick = () => { close(); openSheet(`<h5 class="fw-bold mb-3">تغيير الرقم السري</h5>
       <input id="p-old" type="password" inputmode="numeric" maxlength="${PIN_LENGTH}" class="form-control pin mb-2" placeholder="الرقم الحالي">

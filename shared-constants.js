@@ -24,6 +24,6 @@ export const LOC_STATUS = {
 };
 export const VISIT_KIND = { planned: "مخططة", late: "متأخرة", unplanned: "غير مخططة" };
 export const COLORS = {
-  navy: "#0B1F3A", navy2: "#14315C", gold: "#C9A24B", gold2: "#E8D5A3",
+  navy: "#0F1B33", navy2: "#1B2C52", gold: "#C9962B", gold2: "#E8D5A3",
   bg: "#F6F7FB", success: "#1E8E5A", danger: "#C62F3E"
 };

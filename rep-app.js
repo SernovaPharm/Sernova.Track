@@ -1,7 +1,9 @@
-import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead } from "./rep-data.js";
-import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu } from "./rep-views.js";
+import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding } from "./rep-data.js";
+import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu, avatarHtml } from "./rep-views.js";
 import { $, $$, toast, openSheet } from "./rep-ui.js";
+import "./rep-install.js";
 import { esc } from "./shared-utils.js";
+import { brandMark } from "./shared-branding.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 
 const TABS = [["today", "اليوم", "bi-house-door", viewToday], ["plan", "الخطة", "bi-calendar-week", viewPlan], ["doctors", "الأطباء", "bi-people", viewDoctors], ["history", "السجل", "bi-clock-history", viewHistory]];
@@ -11,7 +13,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 window.addEventListener("pt-error", e => toast(e.detail, "err", 6000));
 
 function renderLogin(err = "") {
-  $("#app").innerHTML = `<div class="login"><div class="logo">PT</div><h1>PharmaTrack</h1><p>تطبيق المندوب</p>
+  const mark = brandMark(state.branding, "logo brand-img") || `<div class="logo">PT</div>`;
+  $("#app").innerHTML = `<div class="login"><span id="brand-mark">${mark}</span><h1 id="brand-name">${esc(state.branding.name)}</h1><p>تطبيق المندوب</p>
     <form class="box" id="lf" autocomplete="off">
       <label class="form-label fw-bold">كود المندوب</label><input id="l-code" class="form-control mb-3" autocapitalize="off" autocomplete="username" placeholder="مثال: R001">
       <label class="form-label fw-bold">الرقم السري</label><input id="l-pin" type="password" inputmode="numeric" maxlength="${PIN_LENGTH}" class="form-control pin mb-3" autocomplete="current-password" placeholder="••••••">
@@ -22,11 +25,12 @@ function renderLogin(err = "") {
     try { await login($("#l-code").value, $("#l-pin").value); }
     catch (x) { $("#l-err").innerHTML = `<div class="alert alert-danger py-2">${esc(authErrorText(x))}</div>`; b.disabled = false; b.textContent = "دخول"; }
   };
+  initBranding().then(() => { const m = $("#brand-mark"), n = $("#brand-name"); if (!signedIn && m && n) { m.outerHTML = brandMark(state.branding, "logo brand-img") || `<div class="logo" id="brand-mark">PT</div>`; n.textContent = state.branding.name; } });
 }
 
 function renderShell() {
   $("#app").innerHTML = `<div class="topbar"><div class="d-flex justify-content-between align-items-center">
-      <div class="brand"><i class="bi bi-capsule-pill fs-4"></i><div>PharmaTrack<div class="sub">${esc(state.rep.name)}</div></div></div>
+      <div class="brand">${brandMark(state.branding, "brand-logo-tb") || '<i class="bi bi-capsule-pill fs-4"></i>'}<div>${esc(state.branding.name)}<div class="sub d-flex align-items-center gap-1">${avatarHtml(state.rep, 22)} ${esc(state.rep.name)}</div></div></div>
       <div class="d-flex align-items-center gap-2"><span id="net" class="net">متصل</span>
       <button class="iconbtn bell" id="bell"><i class="bi bi-bell"></i><span class="nbadge" id="nbadge" hidden>0</span></button>
       <button class="iconbtn" id="menu"><i class="bi bi-list"></i></button></div></div></div>
@@ -42,10 +46,22 @@ function renderView() {
   const t = TABS.find(x => x[0] === tab) || TABS[0];
   $$(".bnav button").forEach(b => b.classList.toggle("active", b.dataset.t === t[0]));
   const v = $("#view"); if (!v) return;
-  // لا نعيد رسم صفحة الخطة أثناء الكتابة داخل نافذة مفتوحة
-  if ($("#sheet-root").children.length && t[0] === "plan") return;
   const y = window.scrollY; t[3](v); window.scrollTo(0, y);
 }
+// تحديث حي بدون رعشة: نؤجل إعادة الرسم قليلًا، ونتخطاها أثناء فتح نافذة أو الكتابة أو إخفاء الشاشة
+let rTimer = null, rDirty = false;
+function scheduleRender() {
+  clearTimeout(rTimer);
+  rTimer = setTimeout(() => {
+    if (!signedIn) return;
+    if ($("#sheet-root")?.children.length) return; // نافذة مفتوحة
+    const ae = document.activeElement;
+    if (ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName) && $("#view")?.contains(ae)) return;
+    if (document.hidden) { rDirty = true; return; }
+    renderView();
+  }, 400);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && rDirty) { rDirty = false; scheduleRender(); } });
 let lastNotifKey = null;
 function updateBell() {
   const b = $("#nbadge"); if (!b) return;
@@ -71,12 +87,12 @@ function updateNet() { const n = $("#net"); if (n) { n.textContent = navigator.o
 window.addEventListener("online", () => { updateNet(); toast("عاد الاتصال. جاري مزامنة الزيارات", "ok"); });
 window.addEventListener("offline", () => { updateNet(); toast("لا يوجد إنترنت. يمكنك تسجيل الزيارات وستتم مزامنتها لاحقًا", "inf", 5000); });
 window.addEventListener("hashchange", () => { tab = (location.hash || "#today").slice(1); renderView(); window.scrollTo(0, 0); });
-subscribe(renderView);
+subscribe(scheduleRender);
 subscribe(updateBell);
 
 tab = (location.hash || "#today").slice(1);
 watchAuth(
-  () => { signedIn = true; renderShell(); },
+  async () => { await initBranding(); signedIn = true; renderShell(); setTimeout(() => { try { const n = overdueItems().length; if (n) toast(`تنبيه: عندك ${n} ${n > 2 ? "زيارات مخططة فائتة" : "زيارة مخططة فائتة"} — المدير يراها أيضًا في لوحته`, "err", 7000); } catch (e) {} }, 2500); },
   () => { signedIn = false; renderLogin(); },
   e => { signedIn = false; renderLogin(authErrorText(e)); }
 );

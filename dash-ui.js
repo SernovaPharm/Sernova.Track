@@ -99,3 +99,8 @@ export function bindFilters(root, f, onChange, today, weekStartOf) {
     rd2(); onChange(); function rd2() { f.rep = $("#f-rep", root).value; f.area = $("#f-area", root).value; }
   });
 }
+
+export const repAvatar = (r, size = 40) => r.photo
+  ? `<img src="${esc(r.photo)}" alt="" class="d-inline-block rounded-circle" style="width:${size}px;height:${size}px;object-fit:cover;flex-shrink:0">`
+  : `<span class="avatar-fb" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .38)}px">${esc((r.name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(""))}</span>`;
+export const pageHead = (title, sub = "", actions = "") => `<div class="ph"><div><h2>${title}</h2>${sub ? `<div class="ph-sub">${sub}</div>` : ""}</div><div class="ph-act">${actions}</div></div>`;

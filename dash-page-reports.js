@@ -84,11 +84,26 @@ export default {
       try {
         const rep = await build();
         out.innerHTML = `<div class="card-x"><div class="d-flex justify-content-between align-items-center mb-3"><h6 class="mb-0">${TYPES[st.type]} <small class="text-secondary">(${rep.from} إلى ${rep.to})</small></h6>
-          <div class="d-flex gap-2 no-print"><button class="btn btn-soft" onclick="window.print()"><i class="bi bi-printer ms-1"></i> طباعة</button><button class="btn btn-navy" id="rp-x"><i class="bi bi-file-earmark-excel ms-1"></i> تصدير Excel</button></div></div>
+          <div class="d-flex gap-2 no-print"><button class="btn btn-soft" id="rp-print"><i class="bi bi-printer ms-1"></i> طباعة A4</button><button class="btn btn-navy" id="rp-x"><i class="bi bi-file-earmark-excel ms-1"></i> تصدير Excel</button></div></div>
           ${rep.parts.map((p, i) => `<h6 class="mt-3">${p.name} <span class="badge-soft b-navy">${p.rows.length}</span></h6><div id="rp-p${i}"></div>`).join("")}</div>`;
         rep.parts.forEach((p, i) => dataTable($("#rp-p" + i, out), p.headers.map((h, c) => ({ t: h, render: r => esc(r[c] ?? ""), val: r => r[c] })), p.rows, { pageSize: 30 }));
         $("#rp-x", out).onclick = () => exportXlsx(`${TYPES[st.type]}-${rep.from}.xlsx`, rep.parts);
+        $("#rp-print", out).onclick = () => printReport(TYPES[st.type], rep);
       } catch (e) { out.innerHTML = `<div class="alert alert-danger">تعذر تجهيز التقرير: ${esc(e.message)}</div>`; }
     };
   }
 };
+
+// طباعة ورقية منسقة A4 بهوية الشركة
+function printReport(title, rep) {
+  const br = state.branding || { name: "PharmaTrack", logo: "" };
+  const root = document.getElementById("print-root"); if (!root) { window.print(); return; }
+  const cell = c => esc(String(c ?? ""));
+  root.innerHTML = `<div class="pr-head">${br.logo ? `<img src="${br.logo}" alt="">` : ""}<div style="flex:1"><h2>${esc(br.name)}</h2><h4>${esc(title)}</h4>
+    <div class="pr-sub">الفترة: ${rep.from} إلى ${rep.to} · أُصدر بتاريخ ${new Date().toLocaleDateString("ar-EG-u-nu-latn")}</div></div></div>
+    ${rep.parts.map(p => `<h3>${esc(p.name)} (${p.rows.length})</h3><table class="pr-tbl"><thead><tr>${p.headers.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${p.rows.length ? p.rows.map(rw => `<tr>${rw.map(c => `<td>${cell(c)}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${p.headers.length}" style="text-align:center;color:#777">لا توجد بيانات</td></tr>`}</tbody></table>`).join("")}
+    <div class="pr-foot">${esc(br.name)} — نظام متابعة المناديب</div>`;
+  document.body.classList.add("printing");
+  window.onafterprint = () => document.body.classList.remove("printing");
+  setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove("printing"), 800); }, 60);
+}

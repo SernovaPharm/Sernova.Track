@@ -23,8 +23,22 @@ service cloud.firestore {
     // بيانات المناديب
     match /users/{id} {
       allow read: if isManager() || (hasProf() && prof().repId == id);
-      allow create, update: if isManager();
+      // المدير يدير كل البيانات، والمندوب يغيّر صورته الشخصية فقط في ملفه
+      allow create, update: if isManager()
+        || (isRep() && repId() == id
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo'])
+            && request.resource.data.photo is string
+            && request.resource.data.photo.size() <= 400000
+            // صورة مضغوطة فقط، ولا يقبل نصًا عشوائيًا في هذا الحقل
+            && (request.resource.data.photo == ''
+                || request.resource.data.photo.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')));
       allow delete: if isManager();
+    }
+
+    // هوية الشركة: مستند branding وحده مقروء للجميع، وما عداه للمدير فقط
+    match /settings/{id} {
+      allow read: if id == 'branding' || isManager();
+      allow create, update, delete: if isManager();
     }
 
     // فهرس الدخول بالكود: يعرض بريد الدخول الداخلي فقط
