@@ -41,7 +41,7 @@ export default {
         let b = `<button class="btn btn-soft btn-sm" data-v="${id}">عرض</button> `;
         if (x.p.status === "submitted") b += `<button class="btn btn-gold btn-sm" data-a="${id}"><i class="bi bi-check2-circle ms-1"></i>اعتماد</button> `;
         if (x.p.status === "approved") b += `<button class="btn btn-soft btn-sm text-warning-emphasis" data-o="${id}">إعادة فتح</button> `;
-        b += `<button class="btn btn-soft btn-sm text-danger" data-d="${id}" data-n="${esc(x.r.name)}"><i class="bi bi-trash"></i></button>`;
+        if (state.me?.role !== "supervisor") b += `<button class="btn btn-soft btn-sm text-danger" data-d="${id}" data-n="${esc(x.r.name)}"><i class="bi bi-trash"></i></button>`;
         return b; } }
     ], rows, { pageSize: 50 });
     $("#p-tbl", host).addEventListener("click", async e => {

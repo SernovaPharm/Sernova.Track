@@ -2,7 +2,7 @@ import { state, setRepStatus, resetPin, deleteRep, sendNote, errText } from "./d
 import { summarize } from "./dash-analytics.js";
 import { $, $$, modal, toast, confirmBox, dataTable, skeleton, locBadge, repAvatar } from "./dash-ui.js";
 import { esc, fmtShortDate, fmtTime, weekStartOf, addDays } from "./shared-utils.js";
-import { DAYS, VISIT_KIND, PIN_LENGTH } from "./shared-constants.js";
+import { DAYS, VISIT_KIND, VISIT_TYPE, PIN_LENGTH } from "./shared-constants.js";
 import { today, isReady } from "./dash-common.js";
 import { visitDetail } from "./dash-visitdetail.js";
 
@@ -47,7 +47,7 @@ export default {
         { t: "التاريخ", render: v => `${esc(fmtShortDate(v.dayKey))} ${fmtTime(v.deviceTime)}`, val: v => v.dayKey },
         { t: "الطبيب", render: v => esc(v.doctorName), val: v => v.doctorName },
         { t: "المنطقة", render: v => esc(v.area || "—") },
-        { t: "النوع", render: v => VISIT_KIND[v.kind] || "" },
+        { t: "النوع", render: v => (VISIT_KIND[v.kind] || "") + (v.visitType === "double" ? ` · <span class="badge-soft b-gold">مزدوجة${v.withManager ? " " + esc(v.withManager) : ""}</span>` : "") },
         { t: "الموقع", render: v => locBadge(v) }], vs, { onRow: visitDetail, sortIdx: 0, sortDir: -1, pageSize: 15 });
     } else if (tab === "plan") {
       body.innerHTML = `<div class="row g-3"><div class="col-md-6">${planHtml(cur, "خطة الأسبوع الحالي")}</div><div class="col-md-6">${planHtml(nxt, "خطة الأسبوع القادم")}</div></div>`;

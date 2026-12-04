@@ -1,10 +1,11 @@
 import { state, subscribe, getPlan, savePlan, saveDoctor, removeDoctor, importMyDoctors, saveVisit, overdueItems, todayItems, visitedSet, changePin, logout, authErrorText, savePhoto } from "./rep-data.js";
 import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
+import { langSegHtml, bindLangSeg } from "./shared-i18n.js";
 import { getInstallEvent, clearInstallEvent } from "./rep-install.js";
 import { getValidPosition } from "./rep-gps.js";
-import { $, $$, toast, openSheet, confirmBox, skeleton, empty, locBadge, chipInput } from "./rep-ui.js";
+import { $, $$, toast, openSheet, confirmBox, skeleton, empty, locBadge, chipInput, searchList } from "./rep-ui.js";
 import { stripDr, parseDoctorRows, haversine, esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
-import { DAYS, VISIT_KIND, MATCH_RADIUS_M, PIN_LENGTH } from "./shared-constants.js";
+import { DAYS, VISIT_KIND, VISIT_TYPE, MATCH_RADIUS_M, PIN_LENGTH } from "./shared-constants.js";
 
 // صورة المندوب أو الأحرف الأولى من اسمه
 export function avatarHtml(rep, size = 40) {
@@ -67,7 +68,7 @@ export function viewToday(el) {
       ${items.length ? items.map(it => itemRow(it, done.has(it.dayKey + "|" + it.doctorId))).join("") : empty("bi-calendar2-x", "لا توجد زيارات مخططة اليوم")}
     </div>
     ${(unplannedToday.length + lateToday.length) ? `<div class="pcard"><h6>زيارات أخرى سجلتها اليوم (${unplannedToday.length + lateToday.length})</h6>
-      ${[...unplannedToday, ...lateToday].map(v => `<div class="vitem done"><div class="av"><i class="bi bi-check2-circle"></i></div><div class="t"><b>${esc(v.doctorName)}</b><small>${esc(v.area)} · ${VISIT_KIND[v.kind]} · ${fmtTime(v.deviceTime)}</small></div>${locBadge(v)}</div>`).join("")}</div>` : ""}`;
+      ${[...unplannedToday, ...lateToday].map(v => `<div class="vitem done"><div class="av"><i class="bi bi-check2-circle"></i></div><div class="t"><b>${esc(v.doctorName)}</b><small>${esc(v.area)} · ${VISIT_KIND[v.kind]}${v.visitType === "double" ? " · مزدوجة مع " + esc(v.withManager) : ""} · ${fmtTime(v.deviceTime)}</small></div>${locBadge(v)}</div>`).join("")}</div>` : ""}`;
   $("#btn-unplanned", el).onclick = () => pickDoctorSheet(d => openVisitSheet(d, "unplanned", null));
   el.onclick = e => {
     const b = e.target.closest("[data-visit]"); if (!b) return;
@@ -119,6 +120,13 @@ function openVisitSheet(doctor, kind, planDate) {
     <div class="loc-card mt-2" id="f-loc"><div class="loc-ic"><i class="bi bi-geo-alt"></i></div>
       <div class="loc-t"><b id="loc-h">موقعك الحالي</b><small id="loc-s">اضغط الزرار عشان يتحدد موقعك. بيتحدد لحظة الضغط بس.</small></div>
       <button type="button" class="btn btn-navy btn-sm" id="loc-go"><i class="bi bi-crosshair ms-1"></i> تحديد موقعي</button></div>
+    <label class="form-label fw-bold mt-3">نوع الزيارة</label>
+    <div class="seg" id="f-type"><button type="button" data-t="single" class="active">فردية</button><button type="button" data-t="double">مزدوجة (مع مدير)</button></div>
+    <div id="f-mgr-wrap" style="display:none">
+      <label class="form-label fw-bold">المدير الذي كان معك <span class="text-danger">*</span></label>
+      <input id="f-mgr" class="form-control" autocomplete="off" placeholder="ابحث بأي حرف من اسم المدير ثم اختر الاسم...">
+      ${state.managers.length ? "" : `<div class="small text-danger mt-1">لا توجد أسماء مديرين بعد. اطلب من المدير إضافتها من الإعدادات في لوحته.</div>`}
+    </div>
     <label class="form-label fw-bold mt-3">المنتجات التي تم عرضها</label><div id="f-prod"></div>
     <label class="form-label fw-bold mt-3">العينات المقدمة</label><div id="f-samp"></div>
     <label class="form-label fw-bold mt-3">ملاحظات الزيارة <span class="text-danger">*</span></label>
@@ -130,18 +138,26 @@ function openVisitSheet(doctor, kind, planDate) {
       const prod = chipInput($("#f-prod", sh), { placeholder: "اسم المنتج ثم Enter", suggestionsKey: "pt_products", extra: state.products });
       const samp = chipInput($("#f-samp", sh), { placeholder: "العينة وعددها، مثال: أموكسيسيللين × 3", suggestionsKey: "pt_samples" });
       const btn = $("#f-save", sh), msg = $("#f-msg", sh);
+      let vType = "single";
+      const mgrWrap = $("#f-mgr-wrap", sh), mgrSel = $("#f-mgr", sh);
+      mgrSel.dataset.val = "";
+      mgrSel.addEventListener("input", () => { if (mgrSel.dataset.val && mgrSel.value !== mgrSel.dataset.val) mgrSel.dataset.val = ""; mgrSel.classList.remove("pl-ok"); });
+      searchList(mgrSel, () => state.managers, n => { mgrSel.value = n; mgrSel.dataset.val = n; mgrSel.classList.add("pl-ok"); mgrSel.dispatchEvent(new Event("pl-pick")); const b = $(".pl-box", mgrWrap); if (b) b.querySelectorAll(".pl-it").forEach(x => x.classList.toggle("sel", x.textContent === n)); }, { max: 100 });
+      $$("#f-type button", sh).forEach(b => b.onclick = () => {
+        vType = b.dataset.t;
+        $$("#f-type button", sh).forEach(x => x.classList.toggle("active", x === b));
+        mgrWrap.style.display = vType === "double" ? "" : "none";
+      });
       let fix = null, fixAt = 0;
       const card = $("#f-loc", sh), lh = $("#loc-h", sh), ls = $("#loc-s", sh), lgo = $("#loc-go", sh);
       lgo.onclick = async () => {
-        lgo.disabled = true; card.className = "loc-card mt-2 busy"; lh.textContent = "جاري تحديد الموقع...";
+        lgo.disabled = true; card.className = "loc-card mt-2 busy"; lh.textContent = "جاري تحديد الموقع..."; ls.style.display = "";
         try {
           const p = await getValidPosition((i, n) => { ls.textContent = `محاولة ${i} من ${n}. خليك في مكان مفتوح لو أمكن.`; });
           fix = p; fixAt = Date.now();
-          const q = p.accuracy <= 20 ? "ممتازة" : p.accuracy <= 50 ? "جيدة" : "مقبولة";
-          let extra = "";
-          if (doctor.refLocation) { const d = haversine(p.lat, p.lng, doctor.refLocation.lat, doctor.refLocation.lng); extra = ` · ${fmtDist(d)} عن العيادة`; card.className = "loc-card " + (d <= MATCH_RADIUS_M ? "ok" : "warn"); }
-          else card.className = "loc-card ok";
-          lh.textContent = "تم تحديد موقعك"; ls.textContent = `الدقة ${q} (±${Math.round(p.accuracy)} متر)${extra}`;
+          // للمندوب: تأكيد فقط. الدقة والمسافة لا تظهر، والمطابقة تُحسب وتُحفظ داخليًا عند الحفظ
+          card.className = "loc-card ok";
+          lh.textContent = "تم تحديد موقعك"; ls.textContent = ""; ls.style.display = "none";
           lgo.innerHTML = '<i class="bi bi-arrow-repeat ms-1"></i> تحديث';
         } catch (e) { fix = null; card.className = "loc-card bad"; lh.textContent = "تعذر تحديد الموقع"; ls.textContent = authErrorText(e); lgo.innerHTML = '<i class="bi bi-arrow-repeat ms-1"></i> إعادة المحاولة'; }
         lgo.disabled = false;
@@ -149,16 +165,18 @@ function openVisitSheet(doctor, kind, planDate) {
       btn.onclick = async () => {
         const notes = $("#f-notes", sh).value.trim();
         if (!notes) { msg.innerHTML = `<div class="alert alert-danger py-2 mb-0">ملاحظات الزيارة مطلوبة</div>`; $("#f-notes", sh).focus(); return; }
+        const withManager = vType === "double" ? (mgrSel.dataset.val || (state.managers.includes(mgrSel.value.trim()) ? mgrSel.value.trim() : "")) : "";
+        if (vType === "double" && !withManager) { msg.innerHTML = `<div class="alert alert-danger py-2 mb-0">اختر المدير الذي كان معك في الزيارة</div>`; mgrSel.focus(); return; }
         btn.disabled = true; msg.innerHTML = "";
         try {
           const pos = (fix && Date.now() - fixAt < 120000) ? fix : await getValidPosition((i, n) => { btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> تحديد الموقع... محاولة ${i} من ${n}`; });
           btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> جاري الحفظ...`;
           const products = prod.get(), samples = samp.get();
-          const r = await saveVisit({ doctor, kind, planDate, products, samples, notes, pos });
+          const r = await saveVisit({ doctor, kind, planDate, products, samples, notes, pos, visitType: vType, withManager });
           prod.remember(); samp.remember();
           close();
           const txt = r.locationStatus === "reference" ? "تم تسجيل الزيارة وحفظ موقع العيادة المرجعي" :
-            r.locationStatus === "matched" ? `تم تسجيل الزيارة. الموقع مطابق (${fmtDist(r.distance)})` : `تم تسجيل الزيارة. الموقع غير مطابق (${fmtDist(r.distance)} عن العيادة)`;
+            r.locationStatus === "matched" ? "تم تسجيل الزيارة. الموقع مطابق" : "تم تسجيل الزيارة. الموقع غير مطابق";
           toast(r.queued ? txt + " - ستتم المزامنة عند توفر الإنترنت" : txt, r.locationStatus === "mismatch" ? "err" : "ok", 5000);
         } catch (e) {
           msg.innerHTML = `<div class="alert alert-danger py-2 mb-0">${esc(authErrorText(e))}</div>`;
@@ -318,12 +336,12 @@ export function viewHistory(el) {
   el.innerHTML = `<div class="pcard"><div class="seg">${[["today", "اليوم"], ["week", "الأسبوع"], ["month", "الشهر"], ["all", "الكل"]].map(([k, t]) => `<button data-r="${k}" class="${hv.range === k ? "active" : ""}">${t}</button>`).join("")}</div>
     <div class="small text-secondary mb-2">${L.length} زيارة</div>
     ${L.length ? L.map(v => `<button class="vitem" data-id="${v.id}"><div class="av"><i class="bi bi-clipboard2-check"></i></div>
-      <div class="t"><b>${esc(v.doctorName)}</b><small>${esc(fmtShortDate(v.dayKey))} · ${fmtTime(v.deviceTime)} · ${VISIT_KIND[v.kind]}</small></div>${locBadge(v)}</button>`).join("") : empty("bi-clock-history", "لا توجد زيارات في هذه الفترة")}</div>`;
+      <div class="t"><b>${esc(v.doctorName)}</b><small>${esc(fmtShortDate(v.dayKey))} · ${fmtTime(v.deviceTime)} · ${VISIT_KIND[v.kind]}${v.visitType === "double" ? " · مزدوجة مع " + esc(v.withManager) : ""}</small></div>${locBadge(v)}</button>`).join("") : empty("bi-clock-history", "لا توجد زيارات في هذه الفترة")}</div>`;
   $$(".seg button", el).forEach(b => b.onclick = () => { hv.range = b.dataset.r; viewHistory(el); });
   $$(".vitem", el).forEach(b => b.onclick = () => {
     const v = state.visits.find(x => x.id === b.dataset.id); if (!v) return;
     openSheet(`<h5 class="fw-bold" style="color:var(--title)">${esc(v.doctorName)}</h5>
-      <div class="mb-2">${locBadge(v)} <span class="badge-soft b-navy">${VISIT_KIND[v.kind]}</span></div>
+      <div class="mb-2">${locBadge(v)} <span class="badge-soft b-navy">${VISIT_KIND[v.kind]}</span> <span class="badge-soft b-gold">${VISIT_TYPE[v.visitType] || VISIT_TYPE.single}${v.visitType === "double" && v.withManager ? " مع " + esc(v.withManager) : ""}</span></div>
       <table class="table table-sm"><tbody>
       <tr><th>المنطقة</th><td>${esc(v.area)}</td></tr><tr><th>الوقت</th><td>${esc(fmtShortDate(v.dayKey))} ${fmtTime(v.deviceTime)}</td></tr>
       <tr><th>المسافة عن العيادة</th><td>${fmtDist(v.refDistance)}</td></tr><tr><th>دقة GPS</th><td>${v.accuracy} م</td></tr>
@@ -340,10 +358,12 @@ export function openMenu() {
     <button class="btn btn-soft w-100 mb-2" id="m-photo"><i class="bi bi-camera ms-1"></i> ${state.rep.photo ? "تغيير الصورة الشخصية" : "إضافة صورة شخصية"}</button>
     <input type="file" id="m-photofile" accept="image/*" hidden>
     <div class="small fw-bold mb-1" style="color:var(--title)">المظهر</div>${themeSegHtml()}
+    <div class="small fw-bold mb-1 mt-2" style="color:var(--title)">اللغة</div>${langSegHtml()}
     <button class="btn btn-gold w-100 mb-2" id="m-install"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق على الشاشة الرئيسية</button>
     <button class="btn btn-soft w-100 mb-2" id="m-pin"><i class="bi bi-key ms-1"></i> تغيير الرقم السري</button>
     <button class="btn btn-danger w-100" id="m-out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button>`, (sh, close) => {
     bindThemeSeg(sh);
+    bindLangSeg(sh);
     $("#m-install", sh).onclick = async () => {
       const installEvt = getInstallEvent(); if (installEvt) { clearInstallEvent(); installEvt.prompt(); await installEvt.userChoice.catch(() => {}); close(); return; }
       close(); openSheet(`<h5 class="fw-bold mb-3"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق</h5>

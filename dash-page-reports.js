@@ -1,8 +1,9 @@
+import { dateLoc } from "./shared-i18n.js";
 import { state, visitsRange, plansRange } from "./dash-data.js";
 import { plannedIn, doneKeySet, isDone, dateRange, summarize, byRep } from "./dash-analytics.js";
 import { $, dataTable, exportXlsx, skeleton, empty } from "./dash-ui.js";
 import { esc, fmtShortDate, fmtTime, fmtDist, weekStartOf, addDays, pct, toDate, S } from "./shared-utils.js";
-import { LOC_STATUS, VISIT_KIND } from "./shared-constants.js";
+import { LOC_STATUS, VISIT_KIND, VISIT_TYPE } from "./shared-constants.js";
 import { repsList, areasList, today, isReady } from "./dash-common.js";
 
 const TYPES = {
@@ -18,8 +19,8 @@ function range() {
   if (st.type === "monthly") { const f = d.slice(0, 8) + "01", e = new Date(+d.slice(0, 4), +d.slice(5, 7), 0); return [f, `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, "0")}-${String(e.getDate()).padStart(2, "0")}`]; }
   const m = d.slice(0, 8) + "01"; return [m, d]; // بقية التقارير: من أول الشهر حتى التاريخ المختار
 }
-const vrow = v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area, VISIT_KIND[v.kind], LOC_STATUS[v.locationStatus]?.label, fmtDist(v.refDistance), (v.products || []).join("، "), v.notes];
-const VH = ["التاريخ", "الوقت", "المندوب", "الطبيب", "المنطقة", "النوع", "حالة الموقع", "المسافة", "المنتجات", "الملاحظات"];
+const vrow = v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area, VISIT_KIND[v.kind], VISIT_TYPE[v.visitType] || VISIT_TYPE.single, v.withManager || "—", LOC_STATUS[v.locationStatus]?.label, fmtDist(v.refDistance), (v.products || []).join("، "), v.notes];
+const VH = ["التاريخ", "الوقت", "المندوب", "الطبيب", "المنطقة", "النوع", "فردية/مزدوجة", "المدير المرافق", "حالة الموقع", "المسافة", "المنتجات", "الملاحظات"];
 
 async function build() {
   const [from, to] = range(), t = today(), f = { rep: st.rep, area: st.area };
@@ -41,7 +42,7 @@ async function build() {
       return { from, to, parts: [{ name: "المناطق", headers: ["المنطقة", "عدد الزيارات", "أطباء تمت زيارتهم", "عدد المناديب", "غير مطابقة", "نسبة عدم المطابقة"], rows: [...m.entries()].sort((a, b) => b[1].v - a[1].v).map(([a, o]) => [a, o.v, o.docs.size, o.reps.size, o.mm, pct(o.mm, o.v) + "%"]) }] };
     }
     case "mismatch":
-      return { from, to, parts: [{ name: "غير مطابقة", headers: [...VH.slice(0, 7), "المسافة عن العيادة", "دقة GPS (م)", "الملاحظات"], rows: vs.filter(v => v.locationStatus === "mismatch").map(v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area, VISIT_KIND[v.kind], "غير مطابقة", fmtDist(v.refDistance), v.accuracy, v.notes]) }] };
+      return { from, to, parts: [{ name: "غير مطابقة", headers: [...VH.slice(0, 9), "المسافة عن العيادة", "دقة GPS (م)", "الملاحظات"], rows: vs.filter(v => v.locationStatus === "mismatch").map(v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area, VISIT_KIND[v.kind], VISIT_TYPE[v.visitType] || VISIT_TYPE.single, v.withManager || "—", "غير مطابقة", fmtDist(v.refDistance), v.accuracy, v.notes]) }] };
     case "late": {
       const done = doneKeySet(vsAll), items = plannedIn(plans, from, to, f).filter(i => i.dayKey < t && !isDone(i, done));
       return { from, to, parts: [{ name: "زيارات فائتة لم تنفذ", headers: ["تاريخ الخطة", "المندوب", "الطبيب", "المنطقة", "أيام التأخير"], rows: items.map(i => [i.dayKey, i.repName, i.doctorName, i.area, Math.round((new Date(t) - new Date(i.dayKey)) / 864e5)]) },
@@ -100,9 +101,9 @@ function printReport(title, rep) {
   const root = document.getElementById("print-root"); if (!root) { window.print(); return; }
   const cell = c => esc(String(c ?? ""));
   root.innerHTML = `<div class="pr-head">${br.logo ? `<img src="${br.logo}" alt="">` : ""}<div style="flex:1"><h2>${esc(br.name)}</h2><h4>${esc(title)}</h4>
-    <div class="pr-sub">الفترة: ${rep.from} إلى ${rep.to} · أُصدر بتاريخ ${new Date().toLocaleDateString("ar-EG-u-nu-latn")}</div></div></div>
+    <div class="pr-sub">الفترة: ${rep.from} إلى ${rep.to} · أُصدر بتاريخ ${new Date().toLocaleDateString(dateLoc())}</div></div></div>
     ${rep.parts.map(p => `<h3>${esc(p.name)} (${p.rows.length})</h3><table class="pr-tbl"><thead><tr>${p.headers.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${p.rows.length ? p.rows.map(rw => `<tr>${rw.map(c => `<td>${cell(c)}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${p.headers.length}" style="text-align:center;color:#777">لا توجد بيانات</td></tr>`}</tbody></table>`).join("")}
-    <div class="pr-foot">${esc(br.name)} — نظام متابعة المناديب · طُبع في ${new Date().toLocaleString("ar-EG-u-nu-latn")}</div>`;
+    <div class="pr-foot">${esc(br.name)} — نظام متابعة المناديب · طُبع في ${new Date().toLocaleString(dateLoc())}</div>`;
   document.body.classList.add("printing");
   window.onafterprint = () => document.body.classList.remove("printing");
   setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove("printing"), 800); }, 60);

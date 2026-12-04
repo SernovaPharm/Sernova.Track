@@ -23,6 +23,7 @@ export const LOC_STATUS = {
   pending: { label: "بانتظار المزامنة", cls: "secondary" }
 };
 export const VISIT_KIND = { planned: "مخططة", late: "متأخرة", unplanned: "غير مخططة" };
+export const VISIT_TYPE = { single: "فردية", double: "مزدوجة" };
 export const COLORS = {
   navy: "#0F1B33", navy2: "#1B2C52", gold: "#C9962B", gold2: "#E8D5A3",
   bg: "#F6F7FB", success: "#1E8E5A", danger: "#C62F3E"

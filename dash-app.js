@@ -1,4 +1,6 @@
 import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
+import { applyDir, translateTree, langSegHtml, bindLangSeg, dateLoc } from "./shared-i18n.js";
+applyDir();
 import { watchAuth, login, logout, errText, state, subscribe, initBranding } from "./dash-data.js";
 import { $, $$, toast } from "./dash-ui.js";
 import { esc } from "./shared-utils.js";
@@ -13,11 +15,16 @@ import reports from "./dash-page-reports.js";
 import settings from "./dash-page-settings.js";
 import repPage from "./dash-page-rep.js";
 import repNew from "./dash-page-repnew.js";
+import managers from "./dash-page-managers.js";
+import { openPushPanel, initPush } from "./dash-pushui.js";
 
 const PAGES = {
-  overview: [overview, "bi-speedometer2"], reps: [reps, "bi-people"], doctors: [doctors, "bi-person-vcard"], plans: [plans, "bi-calendar-week"],
+  overview: [overview, "bi-speedometer2"], reps: [reps, "bi-people"], managers: [managers, "bi-diagram-3"], doctors: [doctors, "bi-person-vcard"], plans: [plans, "bi-calendar-week"],
   visits: [visits, "bi-clipboard2-check"], map: [map, "bi-map"], reports: [reports, "bi-file-earmark-bar-graph"], settings: [settings, "bi-gear"]
 };
+// المشرف (مدير الفريق) لا يرى إدارة المناديب والمشرفين والإعدادات
+const ADMIN_ONLY = new Set(["reps", "managers", "settings", "rep", "rep-new"]);
+const isSup = () => state.me?.role === "supervisor";
 const HIDDEN = { rep: [repPage, "reps"], "rep-new": [repNew, "reps"] };
 let lastRaw = "", current = "overview", signedIn = false, timer = null, active = null, watch = null;
 
@@ -28,7 +35,9 @@ function renderLogin(err = "") {
     <label class="form-label fw-bold">البريد الإلكتروني</label><input id="l-e" type="email" class="form-control mb-3" autocomplete="username" required>
     <label class="form-label fw-bold">كلمة المرور</label><input id="l-p" type="password" class="form-control mb-3" autocomplete="current-password" required>
     <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}</div>
-    <button class="btn btn-gold w-100 py-2" id="l-b">دخول</button></form></div>`;
+    <button class="btn btn-gold w-100 py-2" id="l-b">دخول</button><div class="mt-3 d-flex justify-content-center">${langSegHtml()}</div></form></div>`;
+  bindLangSeg($("#lf"), () => translateTree($("#app")));
+  translateTree($("#app"));
   $("#lf").onsubmit = async e => {
     e.preventDefault(); const b = $("#l-b"); b.disabled = true;
     try { await login($("#l-e").value, $("#l-p").value); } catch (x) { $("#l-err").innerHTML = `<div class="alert alert-danger py-2">${esc(errText(x))}</div>`; b.disabled = false; }
@@ -38,12 +47,16 @@ function renderLogin(err = "") {
 function renderShell() {
   const smark = brandMark(state.branding, "logo brand-img") || `<div class="logo">PT</div>`;
   $("#app").innerHTML = `<aside class="side" id="side"><div class="brand" id="side-brand">${smark}${esc(state.branding.name)}</div>
-    <nav>${Object.entries(PAGES).map(([k, [p, ic]]) => `<a class="nl" href="#/${k}" data-k="${k}"><i class="bi ${ic}"></i>${p.title}</a>`).join("")}</nav>
-    <div class="foot">${themeSegHtml()}<div class="small mb-2 text-truncate">${esc(state.me.email)}</div><button class="btn btn-soft w-100 btn-sm" id="out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button></div></aside>
+    <nav>${Object.entries(PAGES).filter(([k]) => !isSup() || !ADMIN_ONLY.has(k)).map(([k, [p, ic]]) => `<a class="nl" href="#/${k}" data-k="${k}"><i class="bi ${ic}"></i>${p.title}</a>`).join("")}</nav>
+    <div class="foot">${themeSegHtml()}${langSegHtml()}<div class="small mb-2 text-truncate">${esc(state.me.email)}</div><button class="btn btn-soft w-100 btn-sm" id="out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button></div></aside>
     <div class="backdrop" id="bd"></div>
-    <div class="main"><div class="tb"><button class="btn btn-soft d-lg-none" id="burger"><i class="bi bi-list"></i></button><h4 id="ttl"></h4><div class="tb-sp"></div><span class="tb-date"><i class="bi bi-calendar3 ms-1"></i>${esc(new Date().toLocaleDateString("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long" }))}</span></div><div class="page" id="page"></div></div>`;
+    <div class="main"><div class="tb"><button class="btn btn-soft d-lg-none" id="burger"><i class="bi bi-list"></i></button><h4 id="ttl"></h4><div class="tb-sp"></div><button class="btn btn-soft me-2" id="bell" title="إشعارات الهاتف"><i class="bi bi-bell"></i></button><span class="tb-date"><i class="bi bi-calendar3 ms-1"></i>${esc(new Date().toLocaleDateString(dateLoc(), { weekday: "long", day: "numeric", month: "long" }))}</span></div><div class="page" id="page"></div></div>`;
   $("#out").onclick = logout;
   bindThemeSeg($(".side .foot"));
+  bindLangSeg($(".side .foot"));
+  translateTree($("#app"));
+  $("#bell").onclick = openPushPanel;
+  initPush();
   $("#burger").onclick = () => { $("#side").classList.add("open"); $("#bd").classList.add("show"); };
   $("#bd").onclick = closeSide;
   $$(".nl").forEach(a => a.onclick = closeSide);
@@ -52,7 +65,9 @@ function renderShell() {
 function closeSide() { $("#side")?.classList.remove("open"); $("#bd")?.classList.remove("show"); }
 function go() {
   if (!signedIn) return;
-  const raw = location.hash.replace("#/", "") || "overview", [k0, arg] = raw.split("/");
+  let raw = location.hash.replace("#/", "") || "overview";
+  if (isSup() && ADMIN_ONLY.has(raw.split("/")[0])) { raw = "overview"; location.hash = "#/overview"; }
+  const [k0, arg] = raw.split("/");
   const entry = PAGES[k0] || HIDDEN[k0]; const k = entry ? k0 : "overview"; current = PAGES[k] ? k : (HIDDEN[k] ? HIDDEN[k][1] : "overview");
   const [page] = entry || PAGES.overview;
   if (active && active !== page && active.destroy) active.destroy();
@@ -60,7 +75,7 @@ function go() {
   lastRaw = raw; active = page;
   $$(".nl").forEach(a => a.classList.toggle("active", a.dataset.k === current));
   $("#ttl").textContent = page.title;
-  try { page.render($("#page"), arg ? decodeURIComponent(arg) : undefined); } catch (e) {
+  try { page.render($("#page"), arg ? decodeURIComponent(arg) : undefined); translateTree($("#page")); translateTree($(".tb")); } catch (e) {
     console.error(e);
     const pg = $("#page");
     if (pg) pg.innerHTML = `<div class="alert alert-danger"><b>حدث خطأ أثناء عرض هذه الصفحة.</b><br><small>${esc(e && e.message || String(e))}</small></div>`;

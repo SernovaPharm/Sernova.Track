@@ -156,3 +156,22 @@ html[data-theme=light] .note-box{background:#fff;box-shadow:0 14px 40px rgba(15,
 html[data-theme=light] .note-ic{border-color:#fff}
 html[data-theme=light] .note-text{color:#0F1B33}
 html[data-theme=light] .note-bg.mpop{background:rgba(15,27,51,.35)}
+
+/* وضع الإنجليزية */
+[dir=ltr] .vitem{text-align:left}
+[dir=ltr] .late-box{border-right:none;border-left:3px solid var(--bad)}
+[dir=ltr] .cnt{margin-right:0;margin-left:4px}
+[dir=ltr] .note-bar i{transform-origin:left}
+
+/* قوائم الاختيار القابلة للبحث */
+.pl-wrap{position:relative}
+.pl-box{margin-top:6px;max-height:210px;overflow:auto;border:1px solid var(--line2,#DDE3EC);border-radius:12px;background:var(--card);box-shadow:0 8px 22px rgba(10,25,50,.18)}
+.pl-wrap .pl-box{position:absolute;inset-inline:0;top:100%;z-index:30;margin-top:4px}
+.pl-it{display:flex;align-items:center;gap:10px;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line2,#DDE3EC);background:transparent;color:var(--ink);padding:11px 14px;font-size:.95rem}
+.pl-it:last-child{border-bottom:0}.pl-it i{color:var(--gold,#C9A24B)}.pl-it:active,.pl-it.sel{background:var(--soft)}
+.pl-empty{padding:12px 14px;color:#8a95a8;font-size:.85rem;text-align:center}
+.pl-ok{border-color:#C9A24B!important}
+
+/* قائمة المنتجات والعينات تفتح لأعلى فوق الحقل عشان الكيبورد ما يغطيها */
+.pl-wrap .pl-box{top:auto;bottom:100%;margin:0 0 6px;max-height:176px;border-radius:14px;border:1px solid var(--gold-line,#EAD9AC);box-shadow:0 -8px 24px rgba(10,25,50,.28)}
+.pl-wrap .pl-it{padding:9px 14px;font-size:.9rem}

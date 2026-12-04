@@ -1,6 +1,7 @@
 import { esc } from "./shared-utils.js";
 import { LOC_STATUS } from "./shared-constants.js";
 
+import { translateTree, t, dateLoc } from "./shared-i18n.js";
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
@@ -20,15 +21,16 @@ function mountPop(text, o, after) {
   bg.innerHTML = `<div class="note-box" role="alert"><div class="note-ic"><i class="bi ${P[1]}"></i></div><div class="note-from"></div><div class="note-text"></div><div class="note-bar"><i></i></div></div>`;
   bg.querySelector(".note-from").textContent = o.head || P[0]; bg.querySelector(".note-text").textContent = text;
   const len = String(text).length;
-  const ms = modal ? Math.min(14000, Math.max(6000, 3500 + len * 90)) : Math.min(9000, Math.max(o.ms || 3500, 2600 + len * 60));
+  const ms = modal ? Math.min(7000, Math.max(3000, 1750 + len * 45)) : Math.min(4500, Math.max((o.ms || 3500) / 2, 1300 + len * 30));
   bg.querySelector(".note-bar i").style.animationDuration = ms + "ms";
   document.body.appendChild(bg);
+  translateTree(bg);
   let done = false;
   const close = () => { if (done) return; done = true; bg.classList.add("out"); setTimeout(() => { bg.remove(); after(); }, 450); };
   bg.querySelector(".note-box").onclick = close; setTimeout(close, ms);
 }
 export function noteBox(text, from) { showPop(text, { type: "note", head: from, modal: true }); }
-export function toast(msg, type = "inf", ms = 3800) { showPop(msg, { type, ms }); }
+export function toast(msg, type = "inf", ms = 1900) { showPop(msg, { type, ms }); }
 
 // نافذة منبثقة منظمة (Bootstrap Modal)
 export function modal(title, body, { size = "", footer = "", onMount } = {}) {
@@ -41,6 +43,7 @@ export function modal(title, body, { size = "", footer = "", onMount } = {}) {
   const m = new bootstrap.Modal(wrap);
   wrap.addEventListener("hidden.bs.modal", () => { m.dispose(); wrap.remove(); });
   const api = { el: wrap, close: () => m.hide() };
+  translateTree(wrap);
   onMount && onMount(wrap, api);
   m.show();
   return api;
@@ -57,7 +60,7 @@ export function confirmBox(msg, okText = "تأكيد", danger = false) {
 export const skeleton = (n = 4) => `<div class="row g-3">${Array.from({ length: n }, () => '<div class="col-6 col-lg-3"><div class="skel"></div></div>').join("")}</div>`;
 export const empty = (icon, t) => `<div class="empty"><i class="bi ${icon}"></i>${t}</div>`;
 export function locBadge(v) { const s = LOC_STATUS[v.locationStatus] || LOC_STATUS.matched; return `<span class="badge-soft b-${s.cls}">${s.label}</span>`; }
-export function kpi(icon, val, label, cls = "") { return `<div class="col-6 col-xl-3"><div class="kpi ${cls}"><div class="ic"><i class="bi ${icon}"></i></div><div><b>${val}</b><span>${label}</span></div></div></div>`; }
+export function kpi(icon, val, label, cls = "", kind = "") { return `<div class="col-6 col-xl-3"><div class="kpi ${cls} ${kind ? "kpi-click" : ""}" ${kind ? `data-kpi="${kind}" title="${label}"` : ""}><div class="ic"><i class="bi ${icon}"></i></div><div><b>${val}</b><span>${label}</span></div></div></div>`; }
 
 // جدول مع فرز وترقيم صفحات. cols: [{t, render(row), val(row)}]
 export function dataTable(host, cols, rows, { pageSize = 25, onRow, sortIdx = null, sortDir = 1 } = {}) {
@@ -98,7 +101,8 @@ export function chart(id, cfg) {
   const c = document.getElementById(id); if (!c) return;
   if (charts.get(id)) charts.get(id).destroy();
   { const dk = document.documentElement.dataset.theme === "dark"; Chart.defaults.color = dk ? "#93A2B8" : "#6B7686"; Chart.defaults.borderColor = dk ? "#22314A" : "#E9EDF3"; }
-  Chart.defaults.font.family = "Cairo"; Chart.defaults.locale = "ar-EG-u-nu-latn";
+  Chart.defaults.font.family = "Cairo"; Chart.defaults.locale = dateLoc();
+  { const T = x => (typeof x === "string" ? t(x) : x); if (cfg.data) { if (cfg.data.labels) cfg.data = { ...cfg.data, labels: cfg.data.labels.map(T) }; if (cfg.data.datasets) cfg.data = { ...cfg.data, datasets: cfg.data.datasets.map(ds => ({ ...ds, label: T(ds.label) })) }; } }
   charts.set(id, new Chart(c, { ...cfg, options: { responsive: true, maintainAspectRatio: false, ...(cfg.options || {}) } }));
 }
 export function destroyCharts() { charts.forEach(c => c.destroy()); charts.clear(); }

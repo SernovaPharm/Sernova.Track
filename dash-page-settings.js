@@ -1,4 +1,4 @@
-import { state, cleanupData, saveProduct, deleteProduct, subscribe as stateSub, errText, updateBranding } from "./dash-data.js";
+import { state, cleanupData, saveProduct, deleteProduct, subscribe as stateSub, errText, updateBranding, loadManagers, saveManagers } from "./dash-data.js";
 import { $, $$, toast, confirmBox, dataTable, skeleton, modal } from "./dash-ui.js";
 import { esc, toDate } from "./shared-utils.js";
 import { compressLogo } from "./shared-branding.js";
@@ -27,7 +27,10 @@ export default {
       </div>
       <div class="card-x"><div class="d-flex justify-content-between align-items-center mb-2"><h6 class="mb-0">المنتجات التي يعرضها المناديب</h6>
       <button class="btn btn-gold btn-sm" id="pr-add"><i class="bi bi-plus-lg ms-1"></i> إضافة منتج</button></div>
-      <p class="small text-secondary">تظهر هذه المنتجات للمندوب كاقتراحات جاهزة أثناء تسجيل الزيارة.</p><div id="pr-list"></div></div>`;
+      <p class="small text-secondary">تظهر هذه المنتجات للمندوب كاقتراحات جاهزة أثناء تسجيل الزيارة.</p><div id="pr-list"></div></div>
+      <div class="card-x"><div class="d-flex justify-content-between align-items-center mb-2"><h6 class="mb-0">المديرون (لزيارة Double)</h6>
+      <button class="btn btn-gold btn-sm" id="mg-add"><i class="bi bi-plus-lg ms-1"></i> إضافة مدير</button></div>
+      <p class="small text-secondary">عند تسجيل زيارة مزدوجة يختار المندوب اسم المدير الذي كان معه من هذه القائمة، وتظهر الزيارة في السجل والتقارير باسمه.</p><div id="mg-list"><div class="text-secondary small">جاري التحميل...</div></div></div>`;
     const drawProducts = () => {
       if (!$("#pr-list", host)) { if (unsub) unsub(); return; } // غادرنا الصفحة: أوقف الاشتراك
       const L = [...state.products.values()].sort((a, b) => (a.name || "").localeCompare(b.name || "", "ar"));
@@ -36,6 +39,27 @@ export default {
     };
     const unsub = stateSub(drawProducts);
     drawProducts();
+    // قائمة المديرين (أسماء يختار منها المندوب في الزيارة المزدوجة)
+    let mgNames = [];
+    const drawManagers = () => {
+      const box = $("#mg-list", host); if (!box) return;
+      box.innerHTML = mgNames.length ? `<div class="d-flex flex-wrap gap-2">${mgNames.map(n => `<span class="chip-x"><i class="bi bi-person-badge ms-1"></i>${esc(n)}<button class="chip-del" data-md="${esc(n)}" title="حذف"><i class="bi bi-x-lg"></i></button></span>`).join("")}</div>` : '<div class="text-secondary small">لا توجد أسماء بعد. أضف اسم كل مدير يمكن أن يرافق المندوب في زيارة.</div>';
+      $$("[data-md]", host).forEach(b => b.onclick = async () => {
+        if (!(await confirmBox("حذف هذا الاسم من القائمة؟", "حذف", true))) return;
+        try { mgNames = await saveManagers(mgNames.filter(n => n !== b.dataset.md)); drawManagers(); toast("تم حذف الاسم", "ok"); }
+        catch (e) { toast(errText(e), "err"); }
+      });
+    };
+    loadManagers().then(L => { mgNames = L; drawManagers(); }).catch(() => { const box = $("#mg-list", host); if (box) box.innerHTML = '<div class="text-danger small">تعذر تحميل القائمة</div>'; });
+    $("#mg-add", host).onclick = () => modal("إضافة مدير", `<label class="form-label">اسم المدير *</label><input id="mn" class="form-control" maxlength="120"><div id="mn-msg" class="mt-2"></div>`,
+      { footer: `<button class="btn btn-soft" data-bs-dismiss="modal">إلغاء</button><button class="btn btn-gold px-4" id="mn-ok">حفظ</button>`,
+        onMount: (w, api) => $("#mn-ok", w).onclick = async () => {
+          const name = $("#mn", w).value.trim();
+          if (!name) { $("#mn-msg", w).innerHTML = `<div class="alert alert-danger py-2 mb-0">اكتب الاسم</div>`; return; }
+          const b = $("#mn-ok", w); b.disabled = true;
+          try { mgNames = await saveManagers([...mgNames, name]); api.close(); drawManagers(); toast("تم حفظ الاسم", "ok"); }
+          catch (e) { $("#mn-msg", w).innerHTML = `<div class="alert alert-danger py-2 mb-0">${esc(errText(e))}</div>`; b.disabled = false; }
+        } });
     $("#pr-add", host).onclick = () => modal("إضافة منتج", `<label class="form-label">اسم المنتج *</label><input id="pn" class="form-control" maxlength="80"><div id="pn-msg" class="mt-2"></div>`,
       { footer: `<button class="btn btn-soft" data-bs-dismiss="modal">إلغاء</button><button class="btn btn-gold px-4" id="pn-ok">حفظ</button>`,
         onMount: (w, api) => $("#pn-ok", w).onclick = async () => {

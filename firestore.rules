@@ -8,25 +8,43 @@ service cloud.firestore {
     function prof() { return get(profPath()).data; }
     // الدور يُقارَن بعد إزالة المسافات وتوحيد الحروف، مثل فحص التطبيق تمامًا
     function role() { return prof().role is string ? prof().role.trim().lower() : ''; }
-    function isManager() { return hasProf() && role() == 'manager'; }
+    // manager = المدير العام (يرى كل شيء). supervisor = مدير فريق، يرى فريقه فقط عبر حقل managerId
+    function isFull() { return hasProf() && role() == 'manager'; }
+    function isSup() { return hasProf() && role() == 'supervisor'; }
+    function isManager() { return isFull() || isSup(); }
+    // هل المستند المقروء يتبع فريق هذا المشرف؟ (المستندات بدون managerId لا يراها المشرف)
+    function mine() { return isSup() && resource.data.managerId == request.auth.uid; }
+    function mineIn() { return isSup() && request.resource.data.get('managerId', '') == request.auth.uid; }
+    // هل هذا المندوب ضمن فريق المشرف؟ (يُستخدم في الكتابة فقط)
+    function teamRep(rid) {
+      return rid is string && rid.size() > 0 && rid.size() <= 128
+        && exists(/databases/$(database)/documents/users/$(rid))
+        && get(/databases/$(database)/documents/users/$(rid)).data.get('managerId', '') == request.auth.uid;
+    }
     function repId() { return prof().repId; }
     function isRep() {
       return hasProf() && role() == 'rep'
         && get(/databases/$(database)/documents/users/$(prof().repId)).data.status == 'active';
     }
     function isStr(v, mx) { return v is string && v.size() > 0 && v.size() <= mx; }
+    // حقل managerId اختياري في الإنشاء (الإصدارات القديمة لا ترسله وتُحفظ بدونه فيراه المدير العام فقط)
+    function mgrFieldOk() {
+      return request.resource.data.get('managerId', '') is string
+        && request.resource.data.get('managerId', '').size() <= 128;
+    }
 
-    // ربط حساب الدخول بالدور: يقرأه صاحبه أو المدير، ويكتبه المدير فقط
+    // ربط حساب الدخول بالدور: يقرأه صاحبه أو أي مدير، وتُنشئه وتعدله وتَحذفه الإدارة العامة فقط
     match /profiles/{uid} {
-      allow read: if isManager() || (signedIn() && request.auth.uid == uid);
-      allow create, update, delete: if isManager();
+      allow get: if isManager() || (signedIn() && request.auth.uid == uid);
+      allow list: if isFull();
+      allow create, update, delete: if isFull();
     }
 
     // بيانات المناديب
     match /users/{id} {
-      allow read: if isManager() || (hasProf() && prof().repId == id);
-      // المدير يدير كل البيانات، والمندوب يغيّر صورته الشخصية فقط في ملفه
-      allow create, update: if isManager()
+      allow read: if isFull() || mine() || (hasProf() && prof().repId == id);
+      // المدير العام يدير كل البيانات، والمندوب يغيّر صورته الشخصية فقط في ملفه
+      allow create, update: if isFull()
         || (isRep() && repId() == id
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo'])
             && request.resource.data.photo is string
@@ -34,53 +52,62 @@ service cloud.firestore {
             // صورة مضغوطة فقط، ولا يقبل نصًا عشوائيًا في هذا الحقل
             && (request.resource.data.photo == ''
                 || request.resource.data.photo.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')));
-      allow delete: if isManager();
+      allow delete: if isFull();
     }
 
-    // هوية الشركة: مستند branding وحده مقروء للجميع، وما عداه للمدير فقط
+    // هوية الشركة وقائمة أسماء المديرين: مقروءة، والكتابة للمدير العام فقط
     match /settings/{id} {
-      allow read: if id == 'branding' || isManager();
-      allow create, update, delete: if isManager();
+      allow read: if id == 'branding' || (id == 'managers' && signedIn()) || isManager();
+      allow create, update, delete: if isFull();
     }
 
     // فهرس الدخول بالكود: يعرض بريد الدخول الداخلي فقط
     match /loginIndex/{code} {
       allow get: if true;
       allow list: if false;
-      allow create, update, delete: if isManager();
+      allow create, update, delete: if isFull();
     }
 
     match /doctors/{id} {
-      allow read: if isManager() || (isRep() && (resource == null || resource.data.repId == repId()));
-      allow create: if isManager() || (
+      allow read: if isFull() || mine() || (isRep() && (resource == null || resource.data.repId == repId()));
+      allow create: if isFull() || (
         isRep() && request.resource.data.repId == repId()
+        && isStr(request.resource.data.name, 120) && isStr(request.resource.data.area, 120)
+        && mgrFieldOk()) || (
+        isSup() && mineIn() && teamRep(request.resource.data.repId)
         && isStr(request.resource.data.name, 120) && isStr(request.resource.data.area, 120));
-      allow update: if isManager() || (
+      allow update: if isFull() || (
         isRep() && resource.data.repId == repId() && request.resource.data.repId == repId()
         && isStr(request.resource.data.name, 120) && isStr(request.resource.data.area, 120)
         // الموقع المرجعي يُسجَّل مرة واحدة فقط، ولا يغيّره المندوب بعد ذلك
         && (resource.data.get('refLocation', null) == null
-            || request.resource.data.get('refLocation', null) == resource.data.get('refLocation', null)));
-      allow delete: if isManager() || (isRep() && resource.data.repId == repId());
+            || request.resource.data.get('refLocation', null) == resource.data.get('refLocation', null))) || (
+        isSup() && mine() && mineIn()
+        && request.resource.data.repId == resource.data.repId
+        && isStr(request.resource.data.name, 120) && isStr(request.resource.data.area, 120));
+      allow delete: if isFull() || (isRep() && resource.data.repId == repId()) || mine();
     }
 
     match /plans/{id} {
-      allow read: if isManager() || (isRep() && (resource == null || resource.data.repId == repId()));
+      allow read: if isFull() || mine() || (isRep() && (resource == null || resource.data.repId == repId()));
       allow create: if isRep() && request.resource.data.repId == repId()
         && id == repId() + '_' + request.resource.data.weekStart
-        && request.resource.data.status in ['draft', 'submitted'];
-      // المندوب يعدّل المسودة فقط؛ بعد الاعتماد يفتحها المدير
-      allow update: if isManager() || (
+        && request.resource.data.status in ['draft', 'submitted']
+        && mgrFieldOk();
+      // المندوب يعدّل المسودة فقط؛ المشرف يعتمد ويفتح خطط فريقه فقط
+      allow update: if isFull() || (
+        isSup() && mine() && mineIn()
+        && request.resource.data.repId == resource.data.repId) || (
         isRep() && resource.data.repId == repId() && resource.data.status == 'draft'
         && request.resource.data.repId == repId()
         && request.resource.data.weekStart == resource.data.weekStart
         && request.resource.data.status in ['draft', 'submitted']);
-      allow delete: if isManager();
+      allow delete: if isFull();
     }
 
     // الزيارات: إنشاء فقط. لا تعديل ولا حذف لأي أحد
     match /visits/{id} {
-      allow read: if isManager() || (isRep() && resource.data.repId == repId());
+      allow read: if isFull() || mine() || (isRep() && resource.data.repId == repId());
       allow create: if isRep()
         && request.resource.data.repId == repId()
         && request.resource.data.serverTime == request.time
@@ -90,38 +117,69 @@ service cloud.firestore {
         && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
         && request.resource.data.accuracy is number
         && request.resource.data.locationStatus in ['matched', 'mismatch', 'reference']
-        && request.resource.data.kind in ['planned', 'late', 'unplanned'];
-      allow update: if false;
-      allow delete: if isManager();
+        && request.resource.data.kind in ['planned', 'late', 'unplanned']
+        && mgrFieldOk()
+        // نوع الزيارة: فردية أو مزدوجة، ومع أي مدير كانت (اختياري). الإصدارات القديمة التي لا ترسله تُعامل كفردية
+        && request.resource.data.get('visitType', 'single') in ['single', 'double']
+        && request.resource.data.get('withManager', '') is string
+        && request.resource.data.get('withManager', '').size() <= 120;
+      // تحديث الزيارة ممنوع، باستثناء أن يضيف المدير العام حقل managerId فقط (عند ضم مندوب قديم لفريق)
+      allow update: if isFull() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['managerId']);
+      allow delete: if isFull();
     }
 
-    // إشعارات المندوب: يكتبها المدير، ويقرأها المندوب صاحبها ويحدّث حالة القراءة فقط
+    // إشعارات المندوب: يكتبها المدير العام أو المشرف لفريقه، ويقرأها المندوب صاحبها ويحدّث حالة القراءة فقط
     match /notifs/{id} {
-      allow read: if isManager() || (isRep() && resource.data.repId == repId());
-      allow create: if isManager()
+      allow read: if isFull() || mine() || (isRep() && resource.data.repId == repId());
+      allow create: if (isFull() || (isSup() && mineIn() && teamRep(request.resource.data.repId)))
         && isStr(request.resource.data.repId, 128)
         && isStr(request.resource.data.text, 500)
         && request.resource.data.kind in ['plan', 'note']
         && request.resource.data.serverTime == request.time;
-      allow update: if isRep() && resource.data.repId == repId()
+      allow update: if (isRep() && resource.data.repId == repId()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
-        && request.resource.data.read == true;
-      allow delete: if isManager();
+        && request.resource.data.read == true)
+        || (isFull() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['managerId']));
+      allow delete: if isFull() || mine();
     }
 
-    // المنتجات التي يعرضها المناديب: يديرها المدير وتُقرأ لكل المناديب
+    // أجهزة الإشعارات (Web Push): كل مستخدم يسجّل رمز جهازه فقط، ولا يرى رموز غيره
+    match /devices/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isFull());
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && isStr(request.resource.data.token, 4096);
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && isStr(request.resource.data.token, 4096);
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isFull());
+    }
+
+    // صندوق الإرسال: المدير أو مشرف الفريق يضع طلب إشعار، والعامل (مفتاح خدمة) يقرأه ويرسله
+    match /outbox/{id} {
+      allow read: if isFull();
+      allow create: if (isFull() || (isSup() && teamRep(request.resource.data.toRepId)))
+        && request.resource.data.status == 'pending'
+        && isStr(request.resource.data.title, 120)
+        && isStr(request.resource.data.body, 400)
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isFull();
+    }
+
+    // المنتجات التي يعرضها المناديب: يديرها المدير العام وتُقرأ لكل المناديب والمديرين
     match /products/{id} {
       allow read: if isManager() || isRep();
-      allow create, update, delete: if isManager();
+      allow create, update, delete: if isFull();
     }
 
-    // سجل العمليات: إضافة، والمدير وحده يمسحه
+    // سجل العمليات: إضافة، والمدير العام وحده يقرأه ويمسحه
     match /logs/{id} {
-      allow read: if isManager();
+      allow read: if isFull();
       allow create: if hasProf() && request.resource.data.uid == request.auth.uid
         && request.resource.data.serverTime == request.time;
       allow update: if false;
-      allow delete: if isManager();
+      allow delete: if isFull();
     }
   }
 }

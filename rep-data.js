@@ -7,7 +7,7 @@ import {
 import { drName, stripDr, drDays, normCode, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey } from "./shared-utils.js";
 import { MATCH_RADIUS_M } from "./shared-constants.js";
 
-export const state = { uid: null, repId: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], listeners: [], ready: { d: false, p: false, v: false } };
+export const state = { uid: null, repId: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], managers: [], listeners: [], ready: { d: false, p: false, v: false } };
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 // كتابة سريعة: الواجهة تتحدّث فورًا من الذاكرة المحلية، والأخطاء الحقيقية (صلاحيات) ما زالت تظهر
@@ -73,7 +73,7 @@ function startListeners() {
     state.plans = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data(), repId: S(d.data().repId), status: S(d.data().status), weekStart: validDayKey(d.data().weekStart) ? d.data().weekStart : "", days: drDays(d.data().days), _pending: d.metadata.hasPendingWrites }])); state.ready.p = true; notify();
   }, fail("p")));
   state.listeners.push(onSnapshot(query(collection(db, "visits"), where("repId", "==", rid)), opt, s => {
-    state.visits = s.docs.map(d => ({ id: d.id, ...d.data(), doctorName: drName(S(d.data().doctorName)), doctorId: S(d.data().doctorId), dayKey: S(d.data().dayKey), deviceTime: S(d.data().deviceTime), planDate: S(d.data().planDate), locationStatus: S(d.data().locationStatus), kind: S(d.data().kind), notes: S(d.data().notes), _pending: d.metadata.hasPendingWrites }))
+    state.visits = s.docs.map(d => ({ id: d.id, ...d.data(), doctorName: drName(S(d.data().doctorName)), doctorId: S(d.data().doctorId), dayKey: S(d.data().dayKey), deviceTime: S(d.data().deviceTime), planDate: S(d.data().planDate), locationStatus: S(d.data().locationStatus), kind: S(d.data().kind), notes: S(d.data().notes), visitType: S(d.data().visitType) || "single", withManager: S(d.data().withManager), _pending: d.metadata.hasPendingWrites }))
       .sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
     state.ready.v = true; notify();
   }, fail));
@@ -86,6 +86,12 @@ function startListeners() {
       .sort((a, b) => (b.serverTime?.seconds || 0) - (a.serverTime?.seconds || 0)).slice(0, 50);
     notify();
   }, e => console.error("notifs", e)));
+  // قائمة المديرين (لزيارة Double): يحدّثها المدير من الإعدادات
+  state.listeners.push(onSnapshot(doc(db, "settings", "managers"), s => {
+    const L = s.exists() ? s.data().names : null;
+    state.managers = Array.isArray(L) ? [...new Set(L.map(x => S(x).trim()).filter(x => x && x.length <= 120))] : [];
+    notify();
+  }, e => console.error("managers", e)));
 }
 // وسم كل الإشعارات كمقروءة
 export async function markNotifsRead() {
@@ -97,7 +103,7 @@ export async function markNotifsRead() {
 }
 function stopListeners() {
   state.listeners.forEach(u => u()); state.listeners = [];
-  state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.products = []; state.notifs = []; state.ready = { d: false, p: false, v: false };
+  state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.products = []; state.notifs = []; state.managers = []; state.ready = { d: false, p: false, v: false };
 }
 
 export function addLog(action, details) {} // السجل متوقف: لا تخزين في Firestore
@@ -118,7 +124,7 @@ export async function saveDoctor(form, existingId) {
   let ex = null;
   try { ex = await Promise.race([getDoc(doc(db, "doctors", key)), new Promise(r => setTimeout(() => r(null), 2000))]); } catch (e) { throw new Error("هذا الطبيب مسجل بالفعل في نفس المنطقة"); }
   if (ex && ex.exists()) throw new Error("هذا الطبيب مسجل بالفعل في نفس المنطقة");
-  await fast(setDoc(doc(db, "doctors", key), { ...base, repId: state.repId, repName: state.rep.name, source: "المندوب", refLocation: null, createdAt: serverTimestamp() }));
+  await fast(setDoc(doc(db, "doctors", key), { ...base, repId: state.repId, repName: state.rep.name, managerId: state.rep.managerId || "", source: "المندوب", refLocation: null, createdAt: serverTimestamp() }));
   addLog("add_doctor", { doctorId: key });
   return key;
 }
@@ -131,7 +137,7 @@ export async function importMyDoctors(items, onProgress = () => {}) {
       if (ex === "deny" || (ex && ex.exists())) { skipped++; }
       else {
         await setDoc(doc(db, "doctors", i.id), { name: i.name, area: i.area, key: i.id, specialty: i.specialty, address: i.address, phone: i.phone,
-          repId: state.repId, repName: state.rep.name, source: "المندوب (إكسل)", refLocation: null, createdAt: serverTimestamp() });
+          repId: state.repId, repName: state.rep.name, managerId: state.rep.managerId || "", source: "المندوب (إكسل)", refLocation: null, createdAt: serverTimestamp() });
         saved++;
       }
     } catch (e) { skipped++; }
@@ -151,7 +157,7 @@ export async function savePlan(weekStart, days, submit) {
   const clean = {};
   Object.entries(days).forEach(([k, arr]) => clean[k] = arr.map(x => ({ doctorId: x.doctorId, doctorName: x.doctorName, area: x.area || "", specialty: x.specialty || "" })));
   const data = {
-    repId: state.repId, repName: state.rep.name, repCode: state.rep.code, weekStart, days: clean,
+    repId: state.repId, repName: state.rep.name, repCode: state.rep.code, managerId: state.rep.managerId || "", weekStart, days: clean,
     status: submit ? "submitted" : "draft", updatedAt: serverTimestamp(), submittedAt: submit ? serverTimestamp() : null
   };
   const p = setDoc(doc(db, "plans", id), data);
@@ -191,16 +197,17 @@ export function todayItems(today = dayKeyOf()) {
   return out.sort((a, b) => a.order - b.order);
 }
 
-// يحفظ الزيارة. kind: planned | late | unplanned
-export async function saveVisit({ doctor, kind, planDate, products, samples, notes, pos }) {
+// يحفظ الزيارة. kind: planned | late | unplanned و visitType: single | double ومع أي مدير كانت
+export async function saveVisit({ doctor, kind, planDate, products, samples, notes, pos, visitType, withManager }) {
   const ref = doctor.refLocation && typeof doctor.refLocation.lat === "number" ? doctor.refLocation : null;
   const ev = evalLocation(pos, ref, MATCH_RADIUS_M);
   const vref = doc(collection(db, "visits"));
   const now = new Date();
   const data = {
-    repId: state.repId, repName: state.rep.name, repCode: state.rep.code,
+    repId: state.repId, repName: state.rep.name, repCode: state.rep.code, managerId: state.rep.managerId || "",
     doctorId: doctor.id, doctorName: doctor.name, specialty: doctor.specialty || "", area: doctor.area, address: doctor.address || "",
     dayKey: dayKeyOf(now), planDate: planDate || null, kind,
+    visitType: visitType === "double" ? "double" : "single", withManager: visitType === "double" ? S(withManager).trim().slice(0, 120) : "",
     products, samples, notes: notes.trim(),
     lat: pos.lat, lng: pos.lng, accuracy: Math.round(pos.accuracy), attempts: pos.attempts || 1,
     refDistance: ev.distance, locationStatus: ev.status, radius: MATCH_RADIUS_M,
@@ -216,6 +223,16 @@ export async function saveVisit({ doctor, kind, planDate, products, samples, not
   const r = await raceOffline(p, 3500);
   addLog("visit", { visitId: vref.id, doctorId: doctor.id, locationStatus: ev.status });
   return { id: vref.id, locationStatus: ev.status, distance: ev.distance, queued: r === "queued" };
+}
+
+// إشعارات الهاتف: رمز الجهاز يُحفظ في devices ليقرأه العامل ويُرسل منه
+const tokenKey = tk => { let h = 0; const s = String(tk || ""); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return `${state.uid}_${h.toString(36)}`; };
+export async function saveDeviceToken(token) {
+  if (!token || !state.uid) return;
+  await setDoc(doc(db, "devices", tokenKey(token)), {
+    uid: state.uid, token, role: "rep", repId: state.repId || "",
+    ua: String(navigator.userAgent || "").slice(0, 180), updatedAt: serverTimestamp()
+  }, { merge: true });
 }
 
 // هوية الشركة

@@ -1,10 +1,11 @@
 import { state, visitsRange } from "./dash-data.js";
 import { visitsIn, doneKeySet } from "./dash-analytics.js";
-import { $, filterBar, bindFilters, skeleton } from "./dash-ui.js";
+import { $, filterBar, bindFilters, skeleton, modal } from "./dash-ui.js";
 import { esc, fmtShortDate, fmtTime, fmtDist, haversine, weekStartOf, planItems, pct } from "./shared-utils.js";
 import { VISIT_KIND, LOC_STATUS } from "./shared-constants.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
 import { visitDetail } from "./dash-visitdetail.js";
+import { t } from "./shared-i18n.js";
 
 const f = newFilters("today");
 let focusRep = ""; // المندوب المحدد للتركيز على مساره
@@ -15,14 +16,69 @@ function pin(color, label) {
   return L.divIcon({ className: "gpin", html: `<div class="gpin-b" style="background:${color}"></div>${label ? `<div class="gpin-n">${label}</div>` : ""}`, iconSize: [22, 32], iconAnchor: [11, 30], popupAnchor: [0, -30] });
 }
 // دبوس دائري بصورة المندوب (أو حرفين من اسمه)
-function repPin(color, name, photo) {
+function repPin(color, name, photo, count) {
   const inner = photo ? `<img src="${esc(photo)}" alt="">` : esc((name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(""));
-  return L.divIcon({ className: "gpin", html: `<div class="gpin-photo" style="border-color:${color}">${inner}</div><div class="gpin-n">${esc(name || "")}</div>`, iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -18] });
+  const badge = count > 1 ? `<div class="gpin-c">${count}</div>` : "";
+  return L.divIcon({ className: "gpin", html: `<div class="gpin-photo" style="border-color:${color}">${inner}</div>${badge}<div class="gpin-n">${esc(name || "")}</div>`, iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -18] });
 }
 const C = { ok: "#1E8E5A", bad: "#C62F3E", noref: "#E8890C", planned: "#2D6CDF", client: "#1c2433" };
 const PALETTE = ["#0d47a1", "#6a1b9a", "#00695c", "#e65100", "#ad1457", "#283593", "#2e7d32", "#00838f", "#4e342e"];
 const repColor = new Map();
 function colorOf(rid) { if (!repColor.has(rid)) repColor.set(rid, PALETTE[repColor.size % PALETTE.length]); return repColor.get(rid); }
+
+// نافذة تفاصيل المكان: تفتح عند الضغط على دبوس المندوب
+function openPlace(at, order) {
+  const first = at[0];
+  const rr = state.reps.get(first.repId);
+  const d = state.doctors.get(first.doctorId);
+  const initials = (first.repName || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
+  const av = rr && rr.photo ? `<img src="${esc(rr.photo)}" alt="">` : esc(initials);
+  const chip = v => `<span class="badge-soft b-${LOC_STATUS[v.locationStatus]?.cls || "secondary"}">${esc(t(LOC_STATUS[v.locationStatus]?.label || ""))}</span>`;
+  const last = at[at.length - 1];
+  // الزيارة المزدوجة واسم المدير الذي كان معه: يظهران بجانب اسم المندوب
+  const doubles = at.filter(v => v.visitType === "double");
+  const mgrs = [...new Set(doubles.map(v => (v.withManager || "").trim()).filter(Boolean))];
+  const allDouble = doubles.length === at.length && at.length > 0;
+  const tags = [
+    doubles.length ? `<span class="pm-tag pm-tag-d"><i class="bi bi-people-fill"></i>${esc(t("زيارة مزدوجة"))}${allDouble ? "" : ` (${doubles.length}/${at.length})`}</span>` : "",
+    mgrs.length ? `<span class="pm-tag pm-tag-m"><i class="bi bi-person-badge"></i>${esc(mgrs.join(" · "))}</span>` : ""
+  ].join("");
+  const head = `<div class="pm-head">
+      <div class="pm-av">${av}</div>
+      <div class="pm-id"><div class="pm-name"><b>${esc(first.repName)}</b>${tags}</div>
+        <div class="pm-sub">${esc(t("زار"))}: ${esc(first.doctorName)}${d && d.area ? ` · ${esc(d.area)}` : ""}</div>
+        ${d && d.address ? `<div class="pm-sub">${esc(d.address)}</div>` : ""}</div>
+      <div class="pm-cnt"><b>${at.length}</b><span>${esc(t("زيارة"))}</span></div>
+    </div>
+    <div class="pm-stats">
+      <div><span>${esc(t("آخر زيارة"))}</span><b>${esc(fmtShortDate(last.dayKey))} · ${fmtTime(last.deviceTime)}</b></div>
+      <div><span>${esc(t("الموقع"))}</span><b>${chip(last)}</b></div>
+      <div><span>${esc(t("النوع"))}</span><b>${esc(t(VISIT_KIND[last.kind] || ""))}</b></div>
+    </div>`;
+  const list = at.map(v => {
+    const seq = order.get(v.id);
+    const prods = (v.products || []).map(x => `<span class="pm-tag">${esc(x)}</span>`).join("");
+    const samples = (v.samples || []).map(x => `<span class="pm-tag pm-tag-g">${esc(x)}</span>`).join("");
+    return `<div class="pm-row">
+      <div class="pm-when"><b>${esc(fmtShortDate(v.dayKey))}</b><span>${fmtTime(v.deviceTime)}</span>${seq ? `<span class="pm-seq">${seq}/${order.size}</span>` : ""}</div>
+      <div class="pm-body">
+        <div class="pm-line">${chip(v)} <span class="pm-kind">${esc(t(VISIT_KIND[v.kind] || ""))}</span></div>
+        ${prods ? `<div class="pm-line"><small>${esc(t("المنتجات"))}:</small> ${prods}</div>` : ""}
+        ${samples ? `<div class="pm-line"><small>${esc(t("العينات"))}:</small> ${samples}</div>` : ""}
+        ${v.notes ? `<div class="pm-note">${esc(v.notes)}</div>` : ""}
+      </div>
+      <div class="pm-act"><button class="btn btn-soft btn-sm" data-vid="${v.id}">${esc(t("تفاصيل الزيارة"))}</button></div>
+    </div>`;
+  }).join("");
+  const api = modal(esc(t("تفاصيل الموقع")), head + `<div class="pm-list">${list}</div>`, {
+    size: "modal-lg",
+    onMount: (wrap) => {
+      wrap.querySelectorAll("[data-vid]").forEach(b => {
+        b.onclick = () => { const v = at.find(x => x.id === b.dataset.vid); if (v) { api.close(); setTimeout(() => visitDetail(v), 250); } };
+      });
+    }
+  });
+}
 
 export default {
   title: "خريطة المتابعة",
@@ -38,10 +94,8 @@ export default {
             <span><i class="lip" style="background:${C.ok}"></i>داخل المنطقة</span>
             <span><i class="lip" style="background:${C.bad}"></i>خارج المنطقة</span>
             <span><i class="lip" style="background:${C.noref}"></i>بدون موقع مرجعي</span>
-            <span><i class="lip" style="background:${C.planned}"></i>مخططة لم تُنفذ</span>
-            <span><i class="lip" style="background:${C.client}"></i>موقع العميل</span>
           </div>
-          <small class="text-secondary">اضغط على اسم مندوب بالأعلى للتركيز على مساره وزياراته</small>
+          <small class="text-secondary">كل دبوس = موقع سجّله المندوب (بصورته واسمه). اضغط على اسم مندوب بالأعلى للتركيز على مساره.</small>
         </div>
         <div id="map"></div></div>`;
     bindFilters(host, f, () => this.render(host), t, weekStartOf);
@@ -83,13 +137,48 @@ export default {
 
     // زيارات المندوب المحدد فقط (أو الكل) + خط المسار
     const shown = vs.filter(showV);
-    shown.forEach(v => {
-      const kind = v.locationStatus === "mismatch" ? "bad" : v.locationStatus === "reference" ? "noref" : "ok";
-      const col = kind === "bad" ? C.bad : kind === "noref" ? C.noref : C.ok;
-      pts.push([v.lat, v.lng]);
-      const m = L.marker([v.lat, v.lng], { icon: pin(col) }).addTo(map).bindPopup(`<div dir="rtl" style="min-width:200px;font-family:Cairo"><b>${esc(v.doctorName)}</b><br>المندوب: ${esc(v.repName)}<br>النوع: ${VISIT_KIND[v.kind] || ""} · ${LOC_STATUS[v.locationStatus]?.label || ""}<br>الوقت: ${esc(fmtShortDate(v.dayKey))} ${fmtTime(v.deviceTime)}<br>المسافة عن العيادة: ${fmtDist(v.refDistance)}<br><a href="#" data-vid="${v.id}">التفاصيل</a></div>`);
-      m.on("popupopen", e => { const a = e.popup.getElement().querySelector("[data-vid]"); if (a) a.onclick = ev => { ev.preventDefault(); visitDetail(v); }; });
+
+    // ترتيب زيارات المندوب المحدد في مساره
+    const order = new Map();
+    if (focusRep) shown.slice().sort((a, b) => (a.deviceTime || "").localeCompare(b.deviceTime || "")).forEach((v, i) => order.set(v.id, i + 1));
+
+    // الزيارات في نفس المكان تُدمج في دبوس واحد (نفس المندوب أو أكثر) مع عدد الزيارات
+    const placeKey = v => `${v.repId}|${v.doctorId}`;
+    const places = new Map();
+    shown.forEach(v => { const k = placeKey(v); if (!places.has(k)) places.set(k, []); places.get(k).push(v); });
+
+    const labelEls = [];
+    places.forEach(arr => {
+      const at = arr.slice().sort((a, b) => (a.deviceTime || "").localeCompare(b.deviceTime || ""));
+      const first = at[0];
+      const repIds = [...new Set(at.map(v => v.repId))];
+      const rr = state.reps.get(repIds[0]);
+      const bad = at.some(v => v.locationStatus === "mismatch"), noref = at.some(v => v.locationStatus === "reference");
+      const col = bad ? C.bad : noref ? C.noref : C.ok;
+      const names = repIds.map(id => state.reps.get(id)?.name || at.find(v => v.repId === id).repName || id);
+      const label = names[0] + (names.length > 1 ? ` +${names.length - 1}` : "");
+      pts.push([first.lat, first.lng]);
+      const m = L.marker([first.lat, first.lng], { icon: repPin(col, label, rr && rr.photo, at.length), zIndexOffset: at.length > 1 ? 600 : 300 }).addTo(map)
+        .bindTooltip(`${esc(names.join(" · "))}${at.length > 1 ? ` · ${at.length}` : ""}`, { direction: "top", offset: [0, -20] });
+      m.on("click", () => openPlace(at, order));
+      const lbl = m.getElement()?.querySelector(".gpin-n");
+      if (lbl) labelEls.push({ el: lbl, ll: [first.lat, first.lng], n: at.length });
     });
+
+    // لا نكرر الأسماء فوق بعضها: نخفي اسم الدبوس المتراكم تحته اسم آخر (الأكثر زيارات يظهر)
+    const declutter = () => {
+      if (!map) return;
+      const shownPts = [];
+      labelEls.slice().sort((a, b) => b.n - a.n).forEach(o => {
+        const p = map.latLngToContainerPoint(o.ll);
+        const w = ((o.el.offsetWidth || 70) / 2) + 4;
+        const clash = shownPts.some(q => Math.abs(q.x - p.x) < q.w + w && Math.abs(q.y - p.y) < 28);
+        o.el.style.display = clash ? "none" : "block";
+        if (!clash) shownPts.push({ x: p.x, y: p.y, w });
+      });
+    };
+    map.on("zoomend moveend", declutter);
+    declutter();
 
     // مسار كل مندوب في كل يوم: خط يربط زياراته بترتيب الوقت، مع نقطة في المنتصف تبيّن المسافة بين الزيارتين
     {
@@ -108,55 +197,6 @@ export default {
         }
       });
     }
-
-    // ترقيم زيارات المندوب المحدد
-    if (focusRep) {
-      const route = shown.slice().sort((a, b) => (a.deviceTime || "").localeCompare(b.deviceTime || ""));
-      route.forEach((v, i) => {
-        const mk = L.marker([v.lat, v.lng], { icon: L.divIcon({ className: "gpin", html: `<div class="gpin-b" style="background:${colorOf(focusRep)};display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);color:#fff;font-weight:800;font-size:.7rem;position:relative;z-index:2">${i + 1}</span></div>`, iconSize: [22, 32], iconAnchor: [11, 30] }), zIndexOffset: 600 }).addTo(map);
-        mk.bindTooltip(`${i + 1}. ${esc(v.doctorName)}`, { direction: "top", offset: [0, -30] });
-        mk.bindPopup(`<div dir="rtl" style="min-width:190px;font-family:Cairo"><b>${i + 1}. ${esc(v.doctorName)}</b><br>المندوب: ${esc(v.repName)}<br>الترتيب في المسار: ${i + 1} من ${route.length}<br>الوقت: ${esc(fmtShortDate(v.dayKey))} ${fmtTime(v.deviceTime)}<br><a href="#" data-vid="${v.id}">التفاصيل</a></div>`);
-        mk.on("popupopen", e => { const a = e.popup.getElement().querySelector("[data-vid]"); if (a) a.onclick = ev => { ev.preventDefault(); visitDetail(v); }; });
-      });
-    }
-
-    // الزيارات المخططة التي لم تنفذ بعد
-    const done = doneKeySet(state.visits);
-    state.plans.forEach(p => {
-      if (p.status === "draft") return;
-      if (f.rep && p.repId !== f.rep) return;
-      if (focusRep && p.repId !== focusRep) return;
-      planItems(p).forEach(it => {
-        if (it.dayKey < f.from || it.dayKey > f.to) return;
-        if (done.has(`${p.repId}|${it.dayKey}|${it.doctorId}`)) return;
-        const d = docById(it.doctorId);
-        if (!d?.refLocation || (f.area && d.area !== f.area)) return;
-        pts.push([d.refLocation.lat, d.refLocation.lng]);
-        L.marker([d.refLocation.lat, d.refLocation.lng], { icon: pin(C.planned) }).addTo(map)
-          .bindPopup(`<div dir="rtl" style="min-width:190px;font-family:Cairo"><b>${esc(it.doctorName)}</b><br>زيارة مخططة لم تُنفذ<br>المندوب: ${esc(p.repName || "")}<br>التاريخ: ${esc(fmtShortDate(it.dayKey))}</div>`);
-      });
-    });
-
-    // مواقع العملاء
-    state.doctors.forEach(d => {
-      if (!d.refLocation || (f.rep && d.repId !== f.rep) || (f.area && d.area !== f.area)) return;
-      if (focusRep && d.repId !== focusRep) return;
-      L.circle([d.refLocation.lat, d.refLocation.lng], { radius: 150, color: C.ok, weight: 1, fillOpacity: .05 }).addTo(map);
-      pts.push([d.refLocation.lat, d.refLocation.lng]);
-      L.marker([d.refLocation.lat, d.refLocation.lng], { icon: pin(C.client) }).addTo(map)
-        .bindPopup(`<div dir="rtl" style="font-family:Cairo"><b>${esc(d.name)}</b><br>موقع العميل<br>${esc(d.area)}${d.address ? " - " + esc(d.address) : ""}</div>`);
-    });
-
-    // آخر موقع لكل مندوب باسمه ولونه
-    const latest = new Map();
-    vs.forEach(v => { const cur = latest.get(v.repId); if (!cur || (v.deviceTime || "") > (cur.deviceTime || "")) latest.set(v.repId, v); });
-    latest.forEach((v, rid) => {
-      if (focusRep && rid !== focusRep) return;
-      pts.push([v.lat, v.lng]);
-      const rr = state.reps.get(rid);
-      L.marker([v.lat, v.lng], { icon: repPin(colorOf(rid), v.repName, rr && rr.photo), zIndexOffset: 500 }).addTo(map)
-        .bindPopup(`<div dir="rtl" style="min-width:200px;font-family:Cairo"><b>${esc(v.repName)}</b> — آخر زيارة مسجلة<br>الطبيب: ${esc(v.doctorName)}<br>الوقت: ${esc(fmtShortDate(v.dayKey))} ${fmtTime(v.deviceTime)}</div>`);
-    });
 
     if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: focusRep ? 15 : 16 });
   },

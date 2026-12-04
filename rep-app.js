@@ -1,11 +1,14 @@
-import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler } from "./rep-data.js";
+import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken } from "./rep-data.js";
 import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu, avatarHtml } from "./rep-views.js";
+import { applyDir, translateTree, dateLoc, t } from "./shared-i18n.js";
+applyDir();
 import { $, $$, toast, openSheet, noteBox } from "./rep-ui.js";
 import "./rep-install.js";
 import { setPref, effective } from "./shared-theme.js";
 import { esc } from "./shared-utils.js";
 import { brandMark } from "./shared-branding.js";
 import { PIN_LENGTH } from "./shared-constants.js";
+import { pushSupported, pushConfigured, pushPermission, enablePush, existingToken } from "./shared-push.js";
 
 const TABS = [["today", "اليوم", "bi-house-door", viewToday], ["plan", "الخطة", "bi-calendar-week", viewPlan], ["doctors", "الأطباء", "bi-people", viewDoctors], ["history", "السجل", "bi-clock-history", viewHistory]];
 let tab = "today", signedIn = false;
@@ -62,13 +65,14 @@ function renderShell() {
   $("#bell").onclick = openNotifs; updateBell();
   $$(".bnav button").forEach(b => b.onclick = () => { location.hash = b.dataset.t; });
   updateNet(); renderView();
+  translateTree($("#app"));
 }
 function renderView() {
   if (!signedIn) return;
   const t = TABS.find(x => x[0] === tab) || TABS[0];
   $$(".bnav button").forEach(b => b.classList.toggle("active", b.dataset.t === t[0]));
   const v = $("#view"); if (!v) return;
-  const y = window.scrollY; t[3](v); window.scrollTo(0, y);
+  const y = window.scrollY; t[3](v); translateTree(v); window.scrollTo(0, y);
 }
 // تحديث حي بدون رعشة: نؤجل إعادة الرسم قليلًا، ونتخطاها أثناء فتح نافذة أو الكتابة أو إخفاء الشاشة
 let rTimer = null, rDirty = false;
@@ -101,10 +105,20 @@ function openNotifs() {
   openSheet(`<h5 class="mb-3"><i class="bi bi-bell-fill ms-2" style="color:var(--gold)"></i>إشعارات المدير</h5>
     ${L.length ? L.map(n => `<div class="nitem ${n.read ? "" : "unread"}">
       <i class="bi ${n.kind === "plan" ? "bi-calendar-check" : "bi-chat-left-text"}"></i>
-      <div><div class="nt">${esc(n.text)}</div><small>${n.serverTime?.seconds ? new Date(n.serverTime.seconds * 1000).toLocaleString("ar-EG-u-nu-latn") : ""}</small></div></div>`).join("")
+      <div><div class="nt">${esc(n.text)}</div><small>${n.serverTime?.seconds ? new Date(n.serverTime.seconds * 1000).toLocaleString(dateLoc()) : ""}</small></div></div>`).join("")
     : `<div class="empty"><i class="bi bi-bell-slash"></i>لا توجد إشعارات بعد</div>`}
+    <div class="mt-3 pt-3" style="border-top:1px solid var(--line)">
+      ${pushBlockHtml()}
+    </div>
     <button class="btn btn-soft w-100 mt-3" data-close>إغلاق</button>`);
   markNotifsRead();
+}
+function pushBlockHtml() {
+  if (!pushConfigured()) return `<small class="text-secondary d-block">${esc(t("الإشعارات غير مفعّلة في هذا الإصدار بعد (مفتاح الإشعارات لم يُضف)"))}</small>`;
+  if (!pushSupported()) return `<small class="text-secondary d-block">${esc(t("هذا المتصفح لا يدعم إشعارات الهاتف. افتح الموقع في Chrome، لا داخل تطبيق WebView"))}</small>`;
+  if (pushPermission() === "granted") return `<small class="text-success d-block fw-bold"><i class="bi bi-check-circle-fill ms-1"></i>${esc(t("الإشعارات تعمل على هذا الجهاز"))}</small>`;
+  return `<button class="btn btn-gold w-100" data-push><i class="bi bi-bell ms-1"></i> ${esc(t("تشغيل إشعارات الهاتف"))}</button>
+    <small class="text-secondary d-block mt-2">${esc(t("اسمح بالإشعارات ليصلك تنبيه عند وصول رسالة أو اعتماد خطة"))}</small>`;
 }
 function updateNet() { const n = $("#net"); if (n) { n.textContent = navigator.onLine ? "متصل" : "غير متصل"; n.classList.toggle("off", !navigator.onLine); } }
 window.addEventListener("online", () => { updateNet(); toast("عاد الاتصال. جاري مزامنة الزيارات", "ok"); });
@@ -122,6 +136,13 @@ watchAuth(
 
 // زر تبديل المظهر (داكن/فاتح) في الشريط العلوي وشاشة الدخول
 document.addEventListener("click", e => {
+  const pb = e.target.closest("[data-push]");
+  if (pb) {
+    pb.disabled = true;
+    enablePush().then(tk => saveDeviceToken(tk)).then(() => { toast(t("الإشعارات تعمل على هذا الجهاز"), "ok"); openNotifs(); })
+      .catch(err => { toast(err.message || String(err), "err", 5000); pb.disabled = false; });
+    return;
+  }
   const b = e.target.closest("[data-themebtn]"); if (!b) return;
   setPref(effective() === "dark" ? "light" : "dark");
 });

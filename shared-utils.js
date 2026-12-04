@@ -1,4 +1,5 @@
 import { DAYS, LOGIN_DOMAIN } from "./shared-constants.js";
+import { dateLoc, isEn } from "./shared-i18n.js";
 
 /* ---------- نصوص ---------- */
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩", FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
@@ -64,16 +65,15 @@ export function weekStartOf(k = dayKeyOf()) {
 }
 export function dayIndexInWeek(k) { if (!validDayKey(k)) return 0; return (parseDayKey(k).getDay() + 1) % 7; } // 0..6 (6=الجمعة)
 export function planDayKey(weekStart, i) { return addDays(weekStart, i); }
-const AR = "ar-EG-u-nu-latn";
-export function fmtDate(k) { if (!validDayKey(k)) return "—"; return parseDayKey(k).toLocaleDateString(AR, { weekday: "long", day: "numeric", month: "long" }); }
-export function fmtShortDate(k) { if (!validDayKey(k)) return "—"; return parseDayKey(k).toLocaleDateString(AR, { day: "numeric", month: "short" }); }
+export function fmtDate(k) { if (!validDayKey(k)) return "—"; return parseDayKey(k).toLocaleDateString(dateLoc(), { weekday: "long", day: "numeric", month: "long" }); }
+export function fmtShortDate(k) { if (!validDayKey(k)) return "—"; return parseDayKey(k).toLocaleDateString(dateLoc(), { day: "numeric", month: "short" }); }
 export function fmtTime(ts) {
-  const d = toDate(ts); return d ? d.toLocaleTimeString(AR, { hour: "2-digit", minute: "2-digit" }) : "—";
+  const d = toDate(ts); return d ? d.toLocaleTimeString(dateLoc(), { hour: "2-digit", minute: "2-digit" }) : "—";
 }
 export function toDate(ts) {
   if (!ts) return null; if (ts.toDate) return ts.toDate(); const d = new Date(ts); return isNaN(d) ? null : d;
 }
-export function fmtDist(m) { return m == null ? "—" : m >= 1000 ? (m / 1000).toFixed(1) + " كم" : Math.round(m) + " م"; }
+export function fmtDist(m) { return m == null ? "—" : m >= 1000 ? (m / 1000).toFixed(1) + (isEn() ? " km" : " كم") : Math.round(m) + (isEn() ? " m" : " م"); }
 export function pct(a, b) { return b > 0 ? Math.round(a * 100 / b) : 0; }
 export function chunk(arr, n) { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; }
 export function mapsLink(lat, lng) { return `https://www.google.com/maps?q=${lat},${lng}`; }

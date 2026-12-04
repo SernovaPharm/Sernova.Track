@@ -13,7 +13,7 @@ export const state = { uid: null, me: null, branding: { name: 'PharmaTrack', log
 const normRep = (id, x) => ({ id, ...x, name: S(x.name), code: S(x.code), area: S(x.area), phone: S(x.phone), email: S(x.email), status: S(x.status) });
 const normDoc = (id, x) => ({ id, ...x, name: drName(S(x.name)), area: S(x.area), specialty: S(x.specialty), phone: S(x.phone), address: S(x.address), repId: S(x.repId) });
 const normPlan = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), weekStart: validDayKey(x.weekStart) ? x.weekStart : "", status: S(x.status), days: drDays(x.days) });
-const normVisit = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), doctorName: drName(S(x.doctorName)), doctorId: S(x.doctorId), area: S(x.area), dayKey: S(x.dayKey), deviceTime: S(x.deviceTime), planDate: S(x.planDate), locationStatus: S(x.locationStatus), kind: S(x.kind), notes: S(x.notes) });
+const normVisit = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), doctorName: drName(S(x.doctorName)), doctorId: S(x.doctorId), area: S(x.area), dayKey: S(x.dayKey), deviceTime: S(x.deviceTime), planDate: S(x.planDate), locationStatus: S(x.locationStatus), kind: S(x.kind), notes: S(x.notes), visitType: S(x.visitType) || "single", withManager: S(x.withManager) });
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 // كتابة سريعة: الواجهة تتحدّث فورًا من الذاكرة المحلية، والأخطاء الحقيقية (صلاحيات) ما زالت تظهر
@@ -39,13 +39,13 @@ export function watchAuth(onUser, onNone, onError) {
     try {
       const p = await getDoc(doc(db, "profiles", u.uid));
       const role = p.exists() ? String(p.data().role ?? "").trim().toLowerCase() : "";
-      if (!p.exists() || role !== "manager") {
+      if (!p.exists() || (role !== "manager" && role !== "supervisor")) {
         await signOut(auth);
         throw new Error(p.exists()
-          ? `الحساب ${u.email} له مستند profiles لكن حقل role قيمته "${p.data().role ?? "فارغ"}" وليس manager. صحّح القيمة إلى manager.`
+          ? `الحساب ${u.email} له مستند profiles لكن حقل role قيمته "${p.data().role ?? "فارغ"}" وليس manager أو supervisor. صحّح القيمة.`
           : `الحساب ${u.email} (UID: ${u.uid}) ليس له مستند في مجموعة profiles. أنشئ مستندًا معرّفه (Document ID) هو هذا الـ UID بالضبط، وبه الحقل role = manager.`);
       }
-      state.uid = u.uid; state.me = { email: u.email, name: p.data().name || "المدير" };
+      state.uid = u.uid; state.me = { email: u.email, name: p.data().name || (role === "supervisor" ? "المشرف" : "المدير"), role };
       start(); onUser(state.me);
     } catch (e) { stop(); onError(e); }
   });
@@ -58,11 +58,12 @@ function start() {
   const mark = k => { state.ready[k] = true; delete state.errors[k]; notify(); };
   const err = k => e => { console.error(k, e); state.errors[k] = e.code || e.message || "error"; state.ready[k] = true; notify(); };
   const opt = { includeMetadataChanges: false };
-  state.unsubs.push(onSnapshot(collection(db, "users"), s => { state.reps = new Map(s.docs.map(d => [d.id, normRep(d.id, d.data())])); mark("reps"); }, err("users")));
-  state.unsubs.push(onSnapshot(collection(db, "doctors"), s => { state.doctors = new Map(s.docs.map(d => [d.id, normDoc(d.id, d.data())])); mark("doctors"); }, err("doctors")));
-  state.unsubs.push(onSnapshot(query(collection(db, "plans"), where("weekStart", ">=", addDays(today, -70))), s => { state.plans = new Map(s.docs.map(d => [d.id, normPlan(d.id, d.data())])); mark("plans"); }, err("plans")));
+  const sup = state.me?.role === "supervisor", myUid = state.uid;
+  state.unsubs.push(onSnapshot(sup ? query(collection(db, "users"), where("managerId", "==", myUid)) : collection(db, "users"), s => { state.reps = new Map(s.docs.map(d => [d.id, normRep(d.id, d.data())])); mark("reps"); }, err("users")));
+  state.unsubs.push(onSnapshot(sup ? query(collection(db, "doctors"), where("managerId", "==", myUid)) : collection(db, "doctors"), s => { state.doctors = new Map(s.docs.map(d => [d.id, normDoc(d.id, d.data())])); mark("doctors"); }, err("doctors")));
+  state.unsubs.push(onSnapshot(sup ? query(collection(db, "plans"), where("managerId", "==", myUid)) : query(collection(db, "plans"), where("weekStart", ">=", addDays(today, -70))), s => { state.plans = new Map(s.docs.map(d => [d.id, normPlan(d.id, d.data())])); mark("plans"); }, err("plans")));
   state.unsubs.push(onSnapshot(collection(db, "products"), s => { state.products = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); notify(); }, err("products")));
-  state.unsubs.push(onSnapshot(query(collection(db, "visits"), where("dayKey", ">=", state.cacheFrom)), s => {
+  state.unsubs.push(onSnapshot(sup ? query(collection(db, "visits"), where("managerId", "==", myUid)) : query(collection(db, "visits"), where("dayKey", ">=", state.cacheFrom)), s => {
     state.visits = s.docs.map(d => normVisit(d.id, d.data())).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || "")); mark("visits");
   }, err("visits")));
 }
@@ -70,11 +71,13 @@ function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.ready
 
 // زيارات فترة أقدم من الكاش
 export async function visitsRange(from, to) {
+  if (state.me?.role === "supervisor") return state.visits.filter(v => v.dayKey >= from && v.dayKey <= to);
   if (from >= state.cacheFrom) return state.visits.filter(v => v.dayKey >= from && v.dayKey <= to);
   const s = await getDocs(query(collection(db, "visits"), where("dayKey", ">=", from), where("dayKey", "<=", to)));
   return s.docs.map(d => normVisit(d.id, d.data())).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
 }
 export async function plansRange(from, to) {
+  if (state.me?.role === "supervisor") { const lo = addDays(from, -6); return new Map([...state.plans.entries()].filter(([, p]) => p.weekStart >= lo && p.weekStart <= to)); }
   const s = await getDocs(query(collection(db, "plans"), where("weekStart", ">=", addDays(from, -6)), where("weekStart", "<=", to)));
   return new Map(s.docs.map(d => [d.id, normPlan(d.id, d.data())]));
 }
@@ -132,6 +135,57 @@ export async function resetPin(rep, pin) {
   await b.commit(); log("reset_pin", { repId: rep.id });
 }
 
+/* ---------- المشرفون (حسابات مديري الفرق) ---------- */
+// كل مشرف حساب دخول مستقل دوره supervisor، ويرى فقط مناديبه وسجلاتهم (managerId)
+export async function listSupervisors() {
+  const s = await getDocs(query(collection(db, "profiles"), where("role", "==", "supervisor")));
+  return s.docs.map(d => ({ uid: d.id, name: S(d.data().name), email: S(d.data().email) }));
+}
+// يضمن أن كل أسماء المشرفين موجودة في قائمة المديرين التي يختار منها المندوب (يضيف الناقص فقط)
+export async function syncManagerNames(sups) {
+  const names = await loadManagers(), miss = sups.map(s => (s.name || "").trim()).filter(n => n && n.length <= 120 && !names.includes(n));
+  if (miss.length) await saveManagers([...names, ...miss]);
+}
+export async function createSupervisor({ name, email, password }) {
+  const nm = (name || "").trim(), em = (email || "").trim();
+  if (!nm || nm.length > 120) throw new Error("اسم المشرف مطلوب");
+  if (!em) throw new Error("البريد الإلكتروني مطلوب");
+  if (!password || password.length < 6) throw new Error("كلمة المرور 6 أحرف على الأقل");
+  const uid = await createAuthUser(em, password);
+  await setDoc(doc(db, "profiles", uid), { role: "supervisor", name: nm, email: em, createdAt: serverTimestamp() });
+  // اسمه ينضم تلقائيًا لقائمة المديرين التي يختار منها المندوب في الزيارة المزدوجة
+  try { const names = await loadManagers(); if (!names.includes(nm)) await saveManagers([...names, nm]); } catch (e) { console.warn("managers list", e); }
+  log("create_supervisor", { uid });
+  return uid;
+}
+export async function renameSupervisor(uid, name) {
+  const nm = (name || "").trim();
+  if (!nm || nm.length > 120) throw new Error("اسم المشرف مطلوب");
+  await updateDoc(doc(db, "profiles", uid), { name: nm });
+  try { const names = await loadManagers(); if (!names.includes(nm)) await saveManagers([...names, nm]); } catch (e) { console.warn("managers list", e); }
+  log("rename_supervisor", { uid });
+}
+export async function deleteSupervisor(uid) {
+  if ([...state.reps.values()].some(r => r.managerId === uid)) throw new Error("هذا المشرف له مناديب. انقلهم لمشرف آخر أولًا من زر الفريق.");
+  await deleteDoc(doc(db, "profiles", uid));
+  log("delete_supervisor", { uid });
+}
+// تعيين فريق المشرف: يحدّث managerId على المندوب وكل سجلاته (أطباء/خطط/زيارات/إشعارات)
+export async function assignTeam(uid, repIds) {
+  const next = new Set(repIds);
+  const cur = new Set([...state.reps.values()].filter(r => r.managerId === uid).map(r => r.id));
+  for (const id of [...next].filter(id => !cur.has(id))) await setRepManager(id, uid);
+  for (const id of [...cur].filter(id => !next.has(id))) await setRepManager(id, "");
+  log("assign_team", { uid, count: next.size });
+}
+async function setRepManager(repId, mid) {
+  await updateDoc(doc(db, "users", repId), { managerId: mid });
+  for (const col of ["doctors", "plans", "visits", "notifs"]) {
+    const sn = await getDocs(query(collection(db, col), where("repId", "==", repId)));
+    for (const part of chunk(sn.docs, 400)) { const b = writeBatch(db); part.forEach(d => b.update(doc(db, col, d.id), { managerId: mid })); await b.commit(); }
+  }
+}
+
 /* ---------- الأطباء ---------- */
 export async function saveDoctor(f, existingId) {
   const name = stripDr(f.name), area = f.area.trim();
@@ -139,7 +193,7 @@ export async function saveDoctor(f, existingId) {
   const key = doctorId(name, area);
   if ([...state.doctors.values()].some(d => d.id !== existingId && (d.key || d.id) === key)) throw new Error("الطبيب موجود بالفعل في نفس المنطقة");
   const rep = f.repId ? state.reps.get(f.repId) : null;
-  const base = { name, area, key, specialty: f.specialty.trim(), address: f.address.trim(), phone: f.phone.trim(), repId: f.repId || null, repName: rep?.name || "" };
+  const base = { name, area, key, specialty: f.specialty.trim(), address: f.address.trim(), phone: f.phone.trim(), repId: f.repId || null, repName: rep?.name || "", managerId: rep?.managerId || (state.me?.role === "supervisor" ? state.uid : "") };
   if (existingId) { await fast(updateDoc(doc(db, "doctors", existingId), base)); log("edit_doctor", { doctorId: existingId }); return existingId; }
   await fast(setDoc(doc(db, "doctors", key), { ...base, source: "المدير", refLocation: null, createdAt: serverTimestamp() }));
   log("add_doctor", { doctorId: key }); return key;
@@ -184,7 +238,7 @@ export async function importDoctors(items, defaultRepId, onProgress = () => {}) 
       const rep = (i.repCode && byCode.get(i.repCode)) || (defaultRepId ? state.reps.get(defaultRepId) : null);
       b.set(doc(db, "doctors", i.id), {
         name: i.name, area: i.area, key: i.id, specialty: i.specialty, address: i.address, phone: i.phone,
-        repId: rep?.id || null, repName: rep?.name || "", source: "استيراد Excel",
+        repId: rep?.id || null, repName: rep?.name || "", managerId: rep?.managerId || "", source: "استيراد Excel",
         refLocation: i.lat != null ? { lat: i.lat, lng: i.lng, accuracy: 0 } : null, createdAt: serverTimestamp()
       });
     });
@@ -193,9 +247,32 @@ export async function importDoctors(items, defaultRepId, onProgress = () => {}) 
   log("import_doctors", { count: n }); return n;
 }
 
+/* ---------- إشعارات الهاتف (Web Push) ---------- */
+// رمز الجهاز يُحفظ في devices، وصندوق الإرسال outbox يقرأه العامل على Cloudflare بمفتاح الخدمة
+const tokenKey = tk => {
+  let h = 0; const s = String(tk || "");
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return `${state.uid}_${h.toString(36)}`;
+};
+export async function saveDeviceToken(token) {
+  if (!token || !state.uid) return;
+  await setDoc(doc(db, "devices", tokenKey(token)), {
+    uid: state.uid, token, role: state.me?.role || "", repId: state.me?.role === "rep" ? (state.me?.repId || state.uid) : "",
+    ua: String(navigator.userAgent || "").slice(0, 180), updatedAt: serverTimestamp()
+  }, { merge: true });
+}
+async function pushOut(repId, title, body, kind = "note", link = "") {
+  if (!repId || !body) return;
+  await setDoc(doc(collection(db, "outbox")), {
+    toRepId: repId, title, body: String(body).slice(0, 400), kind, link,
+    status: "pending", createdBy: state.uid, createdAt: serverTimestamp()
+  }).catch(() => {});
+}
+
 /* ---------- الخطط ---------- */
 async function notifyRep(repId, text, kind = "note") {
-  await setDoc(doc(collection(db, "notifs")), { repId, text, kind, read: false, serverTime: serverTimestamp() }).catch(() => {});
+  await setDoc(doc(collection(db, "notifs")), { repId, managerId: state.me?.role === "supervisor" ? state.uid : "", text, kind, read: false, serverTime: serverTimestamp() }).catch(() => {});
+  await pushOut(repId, kind === "plan" ? "خطة أسبوعية" : "رسالة من المدير", text, kind);
 }
 export async function approvePlan(id) {
   const p = state.plans.get(id);
@@ -218,7 +295,8 @@ export async function deleteVisit(id) { await fast(deleteDoc(doc(db, "visits", i
 export async function sendNote(repId, text) {
   const t = (text || "").trim();
   if (!t) throw new Error("اكتب نص الملاحظة");
-  await setDoc(doc(collection(db, "notifs")), { repId, text: t, kind: "note", read: false, serverTime: serverTimestamp() });
+  await setDoc(doc(collection(db, "notifs")), { repId, managerId: state.me?.role === "supervisor" ? state.uid : "", text: t, kind: "note", read: false, serverTime: serverTimestamp() });
+  await pushOut(repId, "رسالة من المدير", t, "note");
   log("send_note", { repId });
 }
 
@@ -348,4 +426,16 @@ export async function recentLogs(n = 60) {
 
 // هوية الشركة
 export async function initBranding() { try { state.branding = await loadBranding(); } catch (e) {} }
+// قائمة أسماء المديرين التي يختار منها المندوب في الزيارة المزدوجة
+export async function loadManagers() {
+  const s = await getDoc(doc(db, "settings", "managers"));
+  const L = s.exists() ? s.data().names : null;
+  return Array.isArray(L) ? [...new Set(L.map(x => S(x).trim()).filter(x => x && x.length <= 120))] : [];
+}
+export async function saveManagers(names) {
+  const clean = [...new Set(names.map(x => S(x).trim()).filter(x => x && x.length <= 120))].slice(0, 50);
+  await setDoc(doc(db, "settings", "managers"), { names: clean });
+  log("save_managers", { count: clean.length });
+  return clean;
+}
 export async function updateBranding(data) { state.branding = await writeBranding(data); log("save_branding", { name: state.branding.name }); return state.branding; }
