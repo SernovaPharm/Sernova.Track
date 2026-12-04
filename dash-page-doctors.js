@@ -1,4 +1,4 @@
-import { state, saveDoctor, deleteDoctor, resetRefLocation, importDoctors, errText } from "./dash-data.js";
+import { state, saveDoctor, deleteDoctor, resetRefLocation, importDoctors, errText, findRepByName } from "./dash-data.js";
 import { $, $$, modal, toast, confirmBox, dataTable, skeleton, exportXlsx } from "./dash-ui.js";
 import { stripDr, esc, normText, fmtShortDate, toDate, parseDoctorRows, DOCTOR_TEMPLATE_HEADERS, dayKeyOf, S } from "./shared-utils.js";
 import { repsList, areasList, isReady } from "./dash-common.js";
@@ -39,9 +39,9 @@ export default {
     $("#q-r", host).onchange = e => { q.rep = e.target.value; draw(); };
     $("#d-add", host).onclick = () => doctorForm(null);
     $("#d-imp", host).onclick = importModal;
-    $("#d-tpl", host).onclick = () => exportXlsx("نموذج-الأطباء.xlsx", [{ name: "الأطباء", headers: DOCTOR_TEMPLATE_HEADERS, rows: [["د. أحمد علي", "باطنة", "الغردقة", "شارع سيد قراعة", "01000000000", "R001", "", ""], ["د. منى حسن", "أطفال", "القاهرة", "مدينة نصر", "01100000000", "R002", "", ""]] }]);
-    $("#d-exp", host).onclick = () => exportXlsx(`الأطباء-${dayKeyOf()}.xlsx`, [{ name: "الأطباء", headers: [...DOCTOR_TEMPLATE_HEADERS.slice(0, 5), "المندوب", "خط العرض", "خط الطول", "المصدر"],
-      rows: host._rows.map(d => [d.name, d.specialty || "", d.area, d.address || "", d.phone || "", state.reps.get(d.repId)?.code || "", d.refLocation?.lat ?? "", d.refLocation?.lng ?? "", d.source || ""]) }]);
+    $("#d-tpl", host).onclick = () => exportXlsx("نموذج-الأطباء.xlsx", [{ name: "الأطباء", headers: DOCTOR_TEMPLATE_HEADERS, rows: [["د. أحمد علي", "باطنة", "الغردقة", "شارع سيد قراعة", "01000000000", repsList()[0]?.name || "اسم المندوب كما هو في شاشة المناديب"], ["د. منى حسن", "أطفال", "القاهرة", "مدينة نصر", "01100000000", repsList()[1]?.name || repsList()[0]?.name || ""]] }]);
+    $("#d-exp", host).onclick = () => exportXlsx(`الأطباء-${dayKeyOf()}.xlsx`, [{ name: "الأطباء", headers: [...DOCTOR_TEMPLATE_HEADERS, "المصدر"],
+      rows: host._rows.map(d => [d.name, d.specialty || "", d.area, d.address || "", d.phone || "", state.reps.get(d.repId)?.name || "", d.source || ""]) }]);
   }
 };
 
@@ -68,7 +68,7 @@ function doctorForm(d) {
       } });
 }
 
-const STATE_UI = { ok: ["جاهز", "success"], incomplete: ["ناقص", "danger"], dupfile: ["مكرر في الملف", "secondary"], dupdb: ["موجود مسبقًا", "secondary"] };
+const STATE_UI = { ok: ["جاهز", "success"], incomplete: ["ناقص", "danger"], dupfile: ["مكرر في الملف", "secondary"], dupdb: ["موجود مسبقًا", "secondary"], badrep: ["المندوب غير موجود", "danger"] };
 function importModal() {
   let parsed = null;
   modal("استيراد الأطباء من Excel", `
@@ -83,12 +83,19 @@ function importModal() {
             const wb = /\.csv$/i.test(file.name) ? XLSX.read(await file.text(), { type: "string" }) : XLSX.read(await file.arrayBuffer(), { type: "array" });
             const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false });
             parsed = parseDoctorRows(rows, new Set([...state.doctors.values()].map(d => d.key || d.id)));
+            // ربط كل صف بمندوب حسب الاسم (أو الكود القديم) قبل الحفظ
+            parsed.items.forEach(i => {
+              const r = i.repName ? findRepByName(i.repName) : null;
+              i.repId = r?.id || "";
+              if (i.repName && !r && i.state === "ok") { i.state = "badrep"; i.reason = "اسم المندوب غير موجود في المناديب"; }
+              if (r) i.repName = r.name;
+            });
           } catch (x) { $("#im-prev", w).innerHTML = `<div class="alert alert-danger">تعذر قراءة الملف</div>`; return; }
           if (parsed.error) { $("#im-prev", w).innerHTML = `<div class="alert alert-danger">${esc(parsed.error)}</div>`; $("#im-ok", w).disabled = true; return; }
           const c = s => parsed.items.filter(i => i.state === s).length, ok = c("ok");
-          $("#im-prev", w).innerHTML = `<div class="d-flex flex-wrap gap-2 mb-2"><span class="badge-soft b-success">جاهز ${ok}</span><span class="badge-soft b-danger">ناقص ${c("incomplete")}</span><span class="badge-soft b-secondary">مكرر ${c("dupfile") + c("dupdb")}</span></div>
+          $("#im-prev", w).innerHTML = `<div class="d-flex flex-wrap gap-2 mb-2"><span class="badge-soft b-success">جاهز ${ok}</span><span class="badge-soft b-danger">ناقص ${c("incomplete")}</span><span class="badge-soft b-danger">مندوب غير موجود ${c("badrep")}</span><span class="badge-soft b-secondary">مكرر ${c("dupfile") + c("dupdb")}</span></div>
             <div class="tbl-wrap" style="max-height:340px"><table class="dt"><thead><tr><th>سطر</th><th>الاسم</th><th>التخصص</th><th>المنطقة</th><th>الهاتف</th><th>المندوب</th><th>الحالة</th></tr></thead><tbody>
-            ${parsed.items.slice(0, 300).map(i => `<tr><td>${i.line}</td><td>${esc(i.name)}</td><td>${esc(i.specialty)}</td><td>${esc(i.area)}</td><td>${esc(i.phone)}</td><td>${esc(i.repCode)}</td><td><span class="badge-soft b-${STATE_UI[i.state][1]}">${STATE_UI[i.state][0]}${i.reason && i.state !== "ok" ? " - " + i.reason : ""}</span></td></tr>`).join("")}</tbody></table></div>
+            ${parsed.items.slice(0, 300).map(i => `<tr><td>${i.line}</td><td>${esc(i.name)}</td><td>${esc(i.specialty)}</td><td>${esc(i.area)}</td><td>${esc(i.phone)}</td><td>${esc(i.repName || "—")}${i.repId ? ` <span class="badge-soft b-success">${esc(state.reps.get(i.repId)?.code || "")}</span>` : ""}</td><td><span class="badge-soft b-${STATE_UI[i.state][1]}">${STATE_UI[i.state][0]}${i.reason && i.state !== "ok" ? " - " + i.reason : ""}</span></td></tr>`).join("")}</tbody></table></div>
             ${parsed.items.length > 300 ? `<small class="text-secondary">المعاينة تعرض أول 300 صف من ${parsed.items.length}</small>` : ""}`;
           $("#im-ok", w).disabled = !ok; $("#im-ok", w).textContent = `حفظ ${ok} طبيب`;
         };

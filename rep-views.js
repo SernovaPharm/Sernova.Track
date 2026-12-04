@@ -365,8 +365,15 @@ export function openMenu() {
     bindThemeSeg(sh);
     bindLangSeg(sh);
     $("#m-install", sh).onclick = async () => {
-      const installEvt = getInstallEvent(); if (installEvt) { clearInstallEvent(); installEvt.prompt(); await installEvt.userChoice.catch(() => {}); close(); return; }
-      close(); openSheet(`<h5 class="fw-bold mb-3"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق</h5>
+      const installEvt = getInstallEvent();
+      if (installEvt) { clearInstallEvent(); installEvt.prompt(); await installEvt.userChoice.catch(() => {}); close(); return; }
+      // لا يوجد حدث تثبيت: التطبيق مثبّت بالفعل، أو داخل WebView، أو المتصفح لا يسمح
+      const installed = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+      const inWebView = /wv\)|; wv|WebView/i.test(navigator.userAgent);
+      close();
+      if (installed) { toast("التطبيق مثبّت بالفعل على الشاشة الرئيسية", "ok"); return; }
+      if (inWebView) { toast("التثبيت بيشتغل من Chrome بس، مش من جوه تطبيق الـAPK", "err", 6000); return; }
+      openSheet(`<h5 class="fw-bold mb-3"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق</h5>
         <div class="nitem"><i class="bi bi-android2"></i><div><div class="nt">أندرويد (كروم)</div><small>اضغط قائمة النقاط ⋮ أعلى المتصفح ثم "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".</small></div></div>
         <div class="nitem"><i class="bi bi-apple"></i><div><div class="nt">آيفون (سفاري)</div><small>اضغط زرار المشاركة (مربع بسهم لأعلى) ثم "إضافة إلى الشاشة الرئيسية" ثم "إضافة".</small></div></div>
         <div class="nitem"><i class="bi bi-laptop"></i><div><div class="nt">كمبيوتر</div><small>من شريط العنوان اضغط أيقونة التثبيت، أو من قائمة المتصفح "تثبيت PharmaTrack".</small></div></div>

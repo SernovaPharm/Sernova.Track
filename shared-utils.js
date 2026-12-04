@@ -98,9 +98,7 @@ const COLS = {
   area: ["المنطقة", "منطقة", "المدينة", "area", "region", "city", "district"],
   address: ["العنوان", "عنوان", "address", "location"],
   phone: ["رقم الهاتف", "الهاتف", "التليفون", "تليفون", "الموبايل", "موبايل", "رقم الموبايل", "phone", "mobile", "tel", "phone number"],
-  repCode: ["كود المندوب", "المندوب", "كود", "rep", "rep code", "rep_code", "repcode", "medical rep"],
-  lat: ["خط العرض", "lat", "latitude"],
-  lng: ["خط الطول", "lng", "lon", "long", "longitude"]
+  repName: ["اسم المندوب", "المندوب", "كود المندوب", "اسم المندوب المسؤول", "rep", "rep name", "rep code", "rep_code", "repcode", "medical rep"]
 };
 export function mapColumns(headers) {
   const map = {}, norm = headers.map(h => normText(h));
@@ -122,10 +120,8 @@ export function parseDoctorRows(rows, existingIds = new Set()) {
     const g = f => map[f] === undefined ? "" : String(r[map[f]] ?? "").trim();
     const it = {
       line: i + 2, name: g("name"), specialty: g("specialty"), area: g("area"), address: g("address"),
-      phone: normPhone(g("phone")), repCode: normCode(g("repCode")), lat: null, lng: null
+      phone: normPhone(g("phone")), repName: g("repName").replace(/\s+/g, " ")
     };
-    const la = parseFloat(latinDigits(g("lat"))), ln = parseFloat(latinDigits(g("lng")));
-    if (isFinite(la) && isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180) { it.lat = la; it.lng = ln; }
     if (!it.name || !it.area) { it.state = "incomplete"; it.reason = !it.name ? "الاسم ناقص" : "المنطقة ناقصة"; }
     else {
       it.id = doctorId(it.name, it.area);
@@ -137,7 +133,7 @@ export function parseDoctorRows(rows, existingIds = new Set()) {
   });
   return { map, items, error: null };
 }
-export const DOCTOR_TEMPLATE_HEADERS = ["اسم الطبيب", "التخصص", "المنطقة", "العنوان", "رقم الهاتف", "كود المندوب", "خط العرض", "خط الطول"];
+export const DOCTOR_TEMPLATE_HEADERS = ["اسم الطبيب", "التخصص", "المنطقة", "العنوان", "رقم الهاتف", "اسم المندوب"];
 
 /* ---------- لقب الدكتور: يُعرض تلقائيًا قبل كل اسم طبيب ولا يتكرر ---------- */
 const DR_RE = /^(الدكتور|دكتور|د\.|د\/|د\s|dr[.\s])/i;

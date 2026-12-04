@@ -139,7 +139,7 @@ document.addEventListener("click", e => {
   const pb = e.target.closest("[data-push]");
   if (pb) {
     pb.disabled = true;
-    enablePush().then(tk => saveDeviceToken(tk)).then(() => { toast(t("الإشعارات تعمل على هذا الجهاز"), "ok"); openNotifs(); })
+    enablePush().then(tk => saveDeviceToken(tk).catch(() => {}).then(() => tk)).then(() => { toast(t("الإشعارات تعمل على هذا الجهاز"), "ok"); openNotifs(); })
       .catch(err => { toast(err.message || String(err), "err", 5000); pb.disabled = false; });
     return;
   }

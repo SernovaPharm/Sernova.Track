@@ -228,18 +228,25 @@ export async function deleteDoctor(id) {
   })(), "doctor");
 }
 export async function resetRefLocation(id) { await updateDoc(doc(db, "doctors", id), { refLocation: null, refSetAt: null, refVisitId: null }); log("reset_ref", { doctorId: id }); }
+// مطابقة اسم المندوب: نتجاهل التشكيل والهمزات والمسافات وحالة الحروف
+export const repNameKey = v => String(v || "").replace(/[\u064B-\u0652]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim().toLowerCase();
+export function findRepByName(v) {
+  const k = repNameKey(v);
+  if (!k) return null;
+  const list = [...state.reps.values()];
+  return list.find(r => repNameKey(r.name) === k) || list.find(r => normCode(r.code) === normCode(v)) || null;
+}
 export async function importDoctors(items, defaultRepId, onProgress = () => {}) {
-  const byCode = new Map([...state.reps.values()].map(r => [r.code, r]));
   const ok = items.filter(i => i.state === "ok");
   let n = 0;
   for (const part of chunk(ok, 400)) {
     const b = writeBatch(db);
     part.forEach(i => {
-      const rep = (i.repCode && byCode.get(i.repCode)) || (defaultRepId ? state.reps.get(defaultRepId) : null);
+      const rep = (i.repName ? findRepByName(i.repName) : null) || (defaultRepId ? state.reps.get(defaultRepId) : null);
       b.set(doc(db, "doctors", i.id), {
         name: i.name, area: i.area, key: i.id, specialty: i.specialty, address: i.address, phone: i.phone,
         repId: rep?.id || null, repName: rep?.name || "", managerId: rep?.managerId || "", source: "استيراد Excel",
-        refLocation: i.lat != null ? { lat: i.lat, lng: i.lng, accuracy: 0 } : null, createdAt: serverTimestamp()
+        refLocation: null, createdAt: serverTimestamp()
       });
     });
     await b.commit(); n += part.length; onProgress(n, ok.length);

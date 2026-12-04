@@ -32,7 +32,8 @@ export function openPushPanel() {
         b.disabled = true;
         try {
           const tk = await enablePush();
-          lastToken = tk; await saveDeviceToken(tk);
+          lastToken = tk;
+          try { await saveDeviceToken(tk); } catch (e) { console.warn("token save", e); }
           toast(t("الإشعارات تعمل على هذا الجهاز"), "ok");
           api.close(); setTimeout(openPushPanel, 350);
         } catch (e) { toast(e.message || String(e), "err", 5000); b.disabled = false; }
