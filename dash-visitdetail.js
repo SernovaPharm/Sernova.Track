@@ -12,7 +12,7 @@ export function visitDetail(v) {
       <tr><th>المندوب</th><td>${esc(v.repName)}</td></tr><tr><th>الطبيب</th><td>${esc(v.doctorName)} ${v.specialty ? "(" + esc(v.specialty) + ")" : ""}</td></tr>
       <tr><th>المنطقة</th><td>${esc(v.area)}</td></tr><tr><th>نوع الزيارة</th><td>${VISIT_TYPE[v.visitType] || VISIT_TYPE.single}${v.visitType === "double" ? (v.withManager ? " — مع المدير: " + esc(v.withManager) : "") : ""}</td></tr><tr><th>التاريخ والوقت</th><td>${esc(fmtShortDate(v.dayKey))} ${fmtTime(v.deviceTime)}</td></tr>
       <tr><th>وقت السيرفر</th><td>${v.serverTime ? toDate(v.serverTime).toLocaleString(dateLoc()) : "—"}</td></tr>
-      <tr><th>المسافة عن العيادة</th><td>${fmtDist(v.refDistance)} (الحد ${v.radius || 150} م)</td></tr><tr><th>دقة GPS</th><td>${v.accuracy} م (${v.attempts || 1} محاولة)</td></tr>
+      <tr><th>المسافة عن العيادة</th><td>${fmtDist(v.refDistance)} (الحد ${v.radius || 150} م)</td></tr><tr><th>دقة GPS</th><td>${v.accuracy} م (${v.attempts || 1} ${(v.attempts||1)>=3&&(v.attempts||1)<=10?"محاولات":"محاولة"})${v.lowAccuracy ? ' <span class="badge-soft b-gold">دقة ضعيفة</span>' : ""}</td></tr>
       <tr><th>المنتجات</th><td>${esc((v.products || []).join("، ") || "—")}</td></tr><tr><th>العينات</th><td>${esc((v.samples || []).join("، ") || "—")}</td></tr>
       <tr><th>الملاحظات</th><td>${esc(v.notes)}</td></tr></tbody></table>
       <a class="btn btn-navy w-100" target="_blank" rel="noopener" href="${mapsLink(v.lat, v.lng)}"><i class="bi bi-geo-alt ms-1"></i> فتح في Google Maps</a></div>

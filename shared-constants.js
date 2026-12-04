@@ -1,7 +1,9 @@
 export const APP_NAME = "PharmaTrack";
 export const MATCH_RADIUS_M = 150;      // نصف قطر مطابقة موقع العيادة
 export const MAX_ACCURACY_M = 100;      // أقصى دقة GPS مقبولة (متر)
+export const ACCEPT_ACCURACY_M = 400;   // أقصى دقة تُقبل مع تسجيل «دقة ضعيفة» (تُسجَّل للمدير)
 export const GPS_ATTEMPTS = 3;          // عدد محاولات تحديد الموقع
+export const GPS_WATCH_MS = 8000;       // مدة المراقبة الأخيرة لالتقاط أفضل قراءة
 export const GPS_TIMEOUT_MS = 15000;
 export const LOGIN_DOMAIN = "pharmatrack.local";
 export const PIN_LENGTH = 6;

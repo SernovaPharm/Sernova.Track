@@ -157,7 +157,9 @@ function openVisitSheet(doctor, kind, planDate) {
           fix = p; fixAt = Date.now();
           // للمندوب: تأكيد فقط. الدقة والمسافة لا تظهر، والمطابقة تُحسب وتُحفظ داخليًا عند الحفظ
           card.className = "loc-card ok";
-          lh.textContent = "تم تحديد موقعك"; ls.textContent = ""; ls.style.display = "none";
+          lh.textContent = "تم تحديد موقعك";
+          ls.textContent = p.lowAccuracy ? "دقة الموقع ضعيفة، سيظهر التنبيه للمدير" : "";
+          ls.style.display = p.lowAccuracy ? "" : "none";
           lgo.innerHTML = '<i class="bi bi-arrow-repeat ms-1"></i> تحديث';
         } catch (e) { fix = null; card.className = "loc-card bad"; lh.textContent = "تعذر تحديد الموقع"; ls.textContent = authErrorText(e); lgo.innerHTML = '<i class="bi bi-arrow-repeat ms-1"></i> إعادة المحاولة'; }
         lgo.disabled = false;
@@ -175,7 +177,8 @@ function openVisitSheet(doctor, kind, planDate) {
           const r = await saveVisit({ doctor, kind, planDate, products, samples, notes, pos, visitType: vType, withManager });
           prod.remember(); samp.remember();
           close();
-          const txt = r.locationStatus === "reference" ? "تم تسجيل الزيارة وحفظ موقع العيادة المرجعي" :
+          const txt = r.lowAccuracy ? "تم تسجيل الزيارة. دقة الموقع ضعيفة وسيراها المدير" :
+            r.locationStatus === "reference" ? "تم تسجيل الزيارة وحفظ موقع العيادة المرجعي" :
             r.locationStatus === "matched" ? "تم تسجيل الزيارة. الموقع مطابق" : "تم تسجيل الزيارة. الموقع غير مطابق";
           toast(r.queued ? txt + " - ستتم المزامنة عند توفر الإنترنت" : txt, r.locationStatus === "mismatch" ? "err" : "ok", 5000);
         } catch (e) {

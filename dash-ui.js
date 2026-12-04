@@ -59,7 +59,7 @@ export function confirmBox(msg, okText = "تأكيد", danger = false) {
 }
 export const skeleton = (n = 4) => `<div class="row g-3">${Array.from({ length: n }, () => '<div class="col-6 col-lg-3"><div class="skel"></div></div>').join("")}</div>`;
 export const empty = (icon, t) => `<div class="empty"><i class="bi ${icon}"></i>${t}</div>`;
-export function locBadge(v) { const s = LOC_STATUS[v.locationStatus] || LOC_STATUS.matched; return `<span class="badge-soft b-${s.cls}">${s.label}</span>`; }
+export function locBadge(v) { const s = LOC_STATUS[v.locationStatus] || LOC_STATUS.matched; return `<span class="badge-soft b-${s.cls}">${s.label}</span>${v.lowAccuracy ? ` <span class="badge-soft b-gold" title="دقة GPS ضعيفة">${t("دقة ضعيفة")}</span>` : ""}`; }
 export function kpi(icon, val, label, cls = "", kind = "") { return `<div class="col-6 col-xl-3"><div class="kpi ${cls} ${kind ? "kpi-click" : ""}" ${kind ? `data-kpi="${kind}" title="${label}"` : ""}><div class="ic"><i class="bi ${icon}"></i></div><div><b>${val}</b><span>${label}</span></div></div></div>`; }
 
 // جدول مع فرز وترقيم صفحات. cols: [{t, render(row), val(row)}]

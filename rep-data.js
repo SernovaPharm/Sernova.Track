@@ -210,19 +210,21 @@ export async function saveVisit({ doctor, kind, planDate, products, samples, not
     visitType: visitType === "double" ? "double" : "single", withManager: visitType === "double" ? S(withManager).trim().slice(0, 120) : "",
     products, samples, notes: notes.trim(),
     lat: pos.lat, lng: pos.lng, accuracy: Math.round(pos.accuracy), attempts: pos.attempts || 1,
+    lowAccuracy: !!pos.lowAccuracy,
     refDistance: ev.distance, locationStatus: ev.status, radius: MATCH_RADIUS_M,
     deviceTime: now.toISOString(), serverTime: serverTimestamp()
   };
   const batch = writeBatch(db);
   batch.set(vref, data);
-  if (ev.status === "reference") {
+  // لا نحفظ موقعًا مرجعيًا من قراءة ضعيفة الدقة (كان سيفسد مقارنة الزيارات القادمة)
+  if (ev.status === "reference" && !pos.lowAccuracy) {
     batch.update(doc(db, "doctors", doctor.id), { refLocation: { lat: pos.lat, lng: pos.lng, accuracy: Math.round(pos.accuracy) }, refSetAt: serverTimestamp(), refVisitId: vref.id });
   }
   const p = batch.commit();
   p.catch(e => { window.dispatchEvent(new CustomEvent("pt-error", { detail: "تعذر حفظ الزيارة: " + authErrorText(e) })); });
   const r = await raceOffline(p, 3500);
   addLog("visit", { visitId: vref.id, doctorId: doctor.id, locationStatus: ev.status });
-  return { id: vref.id, locationStatus: ev.status, distance: ev.distance, queued: r === "queued" };
+  return { id: vref.id, locationStatus: ev.status, distance: ev.distance, lowAccuracy: !!pos.lowAccuracy, queued: r === "queued" };
 }
 
 // إشعارات الهاتف: رمز الجهاز يُحفظ في devices ليقرأه العامل ويُرسل منه

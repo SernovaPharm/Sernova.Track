@@ -62,7 +62,7 @@ function openPlace(at, order) {
     return `<div class="pm-row">
       <div class="pm-when"><b>${esc(fmtShortDate(v.dayKey))}</b><span>${fmtTime(v.deviceTime)}</span>${seq ? `<span class="pm-seq">${seq}/${order.size}</span>` : ""}</div>
       <div class="pm-body">
-        <div class="pm-line">${chip(v)} <span class="pm-kind">${esc(t(VISIT_KIND[v.kind] || ""))}</span></div>
+        <div class="pm-line">${chip(v)}${v.lowAccuracy ? ` <span class="pm-tag pm-tag-d">${esc(t("دقة ضعيفة"))}</span>` : ""} <span class="pm-kind">${esc(t(VISIT_KIND[v.kind] || ""))}</span></div>
         ${prods ? `<div class="pm-line"><small>${esc(t("المنتجات"))}:</small> ${prods}</div>` : ""}
         ${samples ? `<div class="pm-line"><small>${esc(t("العينات"))}:</small> ${samples}</div>` : ""}
         ${v.notes ? `<div class="pm-note">${esc(v.notes)}</div>` : ""}
