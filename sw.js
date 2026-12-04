@@ -1,6 +1,6 @@
 // Service Worker: يخزن الواجهة ليعمل التطبيق دون إنترنت. بيانات Firestore تُخزَّن بواسطة Firestore نفسه.
-const VERSION = "pt-rep-v34";
-const SHELL = ["./rep.html", "./rep.webmanifest", "./rep.css", "./rep-app.js", "./rep-data.js", "./rep-gps.js", "./rep-ui.js", "./rep-views.js", "./rep-install.js", "./shared-firebase-config.js", "./shared-fb.js", "./shared-constants.js", "./shared-utils.js", "./shared-branding.js", "./icon-192.png", "./icon-512.png"];
+const VERSION = "pt-rep-v35";
+const SHELL = ["./rep.html", "./rep.webmanifest", "./rep.css", "./rep-app.js", "./rep-data.js", "./rep-gps.js", "./rep-ui.js", "./rep-views.js", "./rep-install.js", "./shared-firebase-config.js", "./shared-fb.js", "./shared-constants.js", "./shared-utils.js", "./shared-branding.js", "./shared-reportkit.js", "./shared-theme.js", "./icon-192.png", "./icon-512.png"];
 const CDN_HOSTS = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com", "www.gstatic.com", "cdn.sheetjs.com"];
 
 self.addEventListener("install", e => {

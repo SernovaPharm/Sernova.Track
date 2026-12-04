@@ -337,3 +337,19 @@ html[data-theme=light] .note-bg.mpop{background:rgba(15,27,51,.35)}
 .kd-prog i{display:block;height:100%;background:var(--gold)}
 .kd-act{flex:none}
 @media (max-width:576px){.kd-row{flex-wrap:wrap;gap:8px}.kd-val{min-width:44px}.kd-main b{font-size:.85rem}.kd-sub{font-size:.72rem}}
+/* بطاقة زيارة داخل نوافذ التفاصيل: سطر للمندوب وسطر للدكتور */
+.kd-bar{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}
+.kd-visit{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);display:flex;flex-direction:column;gap:6px}
+.kd-visit-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kd-visit-line .kd-nm{font-size:.9rem;color:var(--title);font-weight:700}
+.kd-visit-line .kd-when,.kd-visit-line .kd-sub2{font-size:.74rem;color:var(--mut);margin-inline-start:auto}
+.kd-tag{display:inline-flex;align-items:center;gap:4px;font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--title);white-space:nowrap}
+.kd-tag-rep{background:var(--soft);color:var(--navy2);border-color:var(--line)}
+.kd-tag-doc,.kd-tag-gold{background:var(--t-gold);color:var(--gold-ink);border-color:var(--gold-line)}
+.kd-av{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:800;flex:none}
+.kd-av-rep{background:var(--navy2);color:#fff}
+.kd-av-doc{background:var(--gold);color:#20180a}
+.kd-visit-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:6px}
+.kd-mini{font-size:.72rem;color:var(--mut);display:inline-flex;align-items:center;gap:4px}
+@media (max-width:576px){.kd-visit-line .kd-when,.kd-visit-line .kd-sub2{margin-inline-start:0;width:100%}.kd-visit-line{gap:6px}}
+

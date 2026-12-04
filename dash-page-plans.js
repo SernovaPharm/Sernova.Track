@@ -4,6 +4,7 @@ import { esc, weekStartOf, addDays, fmtShortDate, planDayKey, toDate, fmtTime } 
 import { DAYS } from "./shared-constants.js";
 import { doneKeySet } from "./dash-analytics.js";
 import { repsList, today, isReady } from "./dash-common.js";
+import { printReport, exportParts } from "./shared-reportkit.js";
 
 let ws = null;
 const STATUS = {
@@ -24,12 +25,17 @@ export default {
       <button class="btn btn-soft" id="w-prev"><i class="bi bi-chevron-right"></i></button>
       <h6 class="mb-0 mx-2">أسبوع ${esc(fmtShortDate(ws))} - ${esc(fmtShortDate(addDays(ws, 5)))}</h6>
       <button class="btn btn-soft" id="w-next"><i class="bi bi-chevron-left"></i></button>
-      <button class="btn btn-soft me-2" id="w-now">الأسبوع الحالي</button>
+      <button class="btn btn-soft me-2" id="w-now">الأسبوع الحالي</button><button class="btn btn-soft no-print" id="w-print"><i class="bi bi-printer ms-1"></i> طباعة / PDF</button><button class="btn btn-soft no-print" id="w-xls"><i class="bi bi-file-earmark-excel ms-1"></i> Excel</button>
       <span class="badge-soft b-success me-auto">${appr} من ${rows.length} خطة معتمدة</span>
       ${pend ? `<span class="badge-soft b-gold">${pend} بانتظار الاعتماد</span>` : ""}</div><div id="p-tbl"></div></div>`;
     $("#w-prev", host).onclick = () => { ws = addDays(ws, -7); this.render(host); };
     $("#w-next", host).onclick = () => { ws = addDays(ws, 7); this.render(host); };
     $("#w-now", host).onclick = () => { ws = weekStartOf(t); this.render(host); };
+    const wkPart = () => ({ name: "خطط الأسبوع", headers: ["المندوب", "الحالة", "عدد الزيارات", "وقت الإرسال"],
+      rows: rows.map(x => [x.r.name, !x.p ? "لم يرسل خطة" : x.p.status === "approved" ? "معتمدة" : x.p.status === "submitted" ? "بانتظار الاعتماد" : "مسودة عند المندوب",
+        Object.values(x.p?.days || {}).reduce((s2, a) => s2 + a.length, 0), x.p?.submittedAt ? fmtTime(x.p.submittedAt) : "—"]) });
+    $("#w-print", host).onclick = () => printReport({ title: "الخطط الأسبوعية", sub: `أسبوع ${fmtShortDate(ws)} إلى ${fmtShortDate(addDays(ws, 5))}`, meta: [`${appr} من ${rows.length} خطة معتمدة`], parts: [wkPart()], brand: state.branding });
+    $("#w-xls", host).onclick = () => exportParts({ filename: `الخطط-${ws}.xlsx`, parts: [wkPart()] });
     const count = p => p ? Object.values(p.days || {}).reduce((s, a) => s + a.length, 0) : 0;
     const stKey = x => x.p?.status || "none";
     dataTable($("#p-tbl", host), [

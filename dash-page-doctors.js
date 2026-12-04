@@ -2,6 +2,7 @@ import { state, saveDoctor, deleteDoctor, resetRefLocation, importDoctors, errTe
 import { $, $$, modal, toast, confirmBox, dataTable, skeleton, exportXlsx } from "./dash-ui.js";
 import { stripDr, esc, normText, fmtShortDate, toDate, parseDoctorRows, DOCTOR_TEMPLATE_HEADERS, dayKeyOf, S } from "./shared-utils.js";
 import { repsList, areasList, isReady } from "./dash-common.js";
+import { printReport, exportParts } from "./shared-reportkit.js";
 
 const q = { text: "", area: "", rep: "" };
 export default {
@@ -16,7 +17,7 @@ export default {
       <div class="d-flex flex-wrap gap-2 mb-3"><button class="btn btn-gold px-3" id="d-add"><i class="bi bi-plus-lg ms-1"></i> إضافة طبيب</button>
       <button class="btn btn-navy" id="d-imp"><i class="bi bi-file-earmark-arrow-up ms-1"></i> استيراد Excel</button>
       <button class="btn btn-soft" id="d-exp"><i class="bi bi-file-earmark-arrow-down ms-1"></i> تصدير Excel</button>
-      <button class="btn btn-soft" id="d-tpl"><i class="bi bi-download ms-1"></i> نموذج Excel جاهز</button></div><div id="d-tbl"></div></div>`;
+      <button class="btn btn-soft" id="d-tpl"><i class="bi bi-download ms-1"></i> نموذج Excel جاهز</button><button class="btn btn-soft no-print" id="d-print"><i class="bi bi-printer ms-1"></i> طباعة / PDF</button></div><div id="d-tbl"></div></div>`;
     const draw = () => {
       const t = normText(q.text);
       const rows = [...state.doctors.values()].filter(d => (!t || normText(d.name).includes(t)) && (!q.area || d.area === q.area) &&
@@ -40,8 +41,10 @@ export default {
     $("#d-add", host).onclick = () => doctorForm(null);
     $("#d-imp", host).onclick = importModal;
     $("#d-tpl", host).onclick = () => exportXlsx("نموذج-الأطباء.xlsx", [{ name: "الأطباء", headers: DOCTOR_TEMPLATE_HEADERS, rows: [["د. أحمد علي", "باطنة", "الغردقة", "شارع سيد قراعة", "01000000000", repsList()[0]?.name || "اسم المندوب كما هو في شاشة المناديب"], ["د. منى حسن", "أطفال", "القاهرة", "مدينة نصر", "01100000000", repsList()[1]?.name || repsList()[0]?.name || ""]] }]);
-    $("#d-exp", host).onclick = () => exportXlsx(`الأطباء-${dayKeyOf()}.xlsx`, [{ name: "الأطباء", headers: [...DOCTOR_TEMPLATE_HEADERS, "المصدر"],
-      rows: host._rows.map(d => [d.name, d.specialty || "", d.area, d.address || "", d.phone || "", state.reps.get(d.repId)?.name || "", d.source || ""]) }]);
+    const dPart = () => ({ name: "الأطباء", headers: [...DOCTOR_TEMPLATE_HEADERS, "المصدر", "الموقع المرجعي"],
+      rows: host._rows.map(d => [d.name, d.specialty || "", d.area, d.address || "", d.phone || "", state.reps.get(d.repId)?.name || "", d.source || "", d.refLocation ? "مسجل" : "لم يُسجل"]) });
+    $("#d-exp", host).onclick = () => exportParts({ filename: `الأطباء-${dayKeyOf()}.xlsx`, parts: [dPart()] });
+    $("#d-print", host).onclick = () => printReport({ title: "قائمة الأطباء", sub: `${host._rows.length} طبيب`, meta: [q.area || "كل المناطق", q.rep ? (state.reps.get(q.rep)?.name || "غير مسند") : "كل المناديب"], parts: [dPart()], brand: state.branding });
   }
 };
 

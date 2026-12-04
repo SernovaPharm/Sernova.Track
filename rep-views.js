@@ -5,7 +5,8 @@ import { getInstallEvent, clearInstallEvent } from "./rep-install.js";
 import { getValidPosition } from "./rep-gps.js";
 import { $, $$, toast, openSheet, confirmBox, skeleton, empty, locBadge, chipInput, searchList } from "./rep-ui.js";
 import { stripDr, parseDoctorRows, haversine, esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
-import { DAYS, VISIT_KIND, VISIT_TYPE, MATCH_RADIUS_M, PIN_LENGTH } from "./shared-constants.js";
+import { DAYS, VISIT_KIND, VISIT_TYPE, MATCH_RADIUS_M, PIN_LENGTH, LOC_STATUS } from "./shared-constants.js";
+import { printReport, exportParts } from "./shared-reportkit.js";
 
 // صورة المندوب أو الأحرف الأولى من اسمه
 export function avatarHtml(rep, size = 40) {
@@ -53,6 +54,10 @@ export function viewToday(el) {
         <div><div class="fw-bold" style="color:var(--title)">${esc(fmtDate(today))}</div><small class="text-secondary">${esc(state.rep.name)}</small></div>
         <span class="badge-soft b-navy">${p}% إنجاز</span>
       </div>
+      <div class="rep-tools no-print">
+        <button class="btn btn-soft btn-sm" id="t-print"><i class="bi bi-printer ms-1"></i> طباعة / PDF</button>
+        <button class="btn btn-soft btn-sm" id="t-xls"><i class="bi bi-file-earmark-excel ms-1"></i> Excel</button>
+      </div>
       <div class="progress mb-3"><div class="progress-bar" style="width:${p}%"></div></div>
       <div class="stat">
         <div><b>${items.length}</b><span>مخططة</span></div>
@@ -70,6 +75,18 @@ export function viewToday(el) {
     ${(unplannedToday.length + lateToday.length) ? `<div class="pcard"><h6>زيارات أخرى سجلتها اليوم (${unplannedToday.length + lateToday.length})</h6>
       ${[...unplannedToday, ...lateToday].map(v => `<div class="vitem done"><div class="av"><i class="bi bi-check2-circle"></i></div><div class="t"><b>${esc(v.doctorName)}</b><small>${esc(v.area)} · ${VISIT_KIND[v.kind]}${v.visitType === "double" ? " · مزدوجة مع " + esc(v.withManager) : ""} · ${fmtTime(v.deviceTime)}</small></div>${locBadge(v)}</div>`).join("")}</div>` : ""}`;
   $("#btn-unplanned", el).onclick = () => pickDoctorSheet(d => openVisitSheet(d, "unplanned", null));
+  // طباعة / تصدير يوم المندوب
+  const todayParts = () => {
+    const rec = state.visits.filter(v => v.dayKey === today).sort((a, b) => (a.deviceTime || "").localeCompare(b.deviceTime || ""));
+    return [
+      { name: "زيارات سجلتها اليوم", headers: ["الوقت", "الطبيب", "المنطقة", "نوع الزيارة", "حالة الموقع"],
+        rows: rec.map(v => [fmtTime(v.deviceTime), v.doctorName, v.area || "", VISIT_KIND[v.kind] || "", LOC_STATUS[v.locationStatus]?.label || ""]) },
+      { name: "خطة اليوم", headers: ["الطبيب", "التخصص", "المنطقة", "الحالة"],
+        rows: items.map(it => [it.doctorName, it.specialty || "", it.area || "", done.has(it.dayKey + "|" + it.doctorId) ? "تمت" : "لم تتم"]) }
+    ];
+  };
+  $("#t-print", el).onclick = () => printReport({ title: "يوم المندوب", sub: `${state.rep.name} · ${fmtDate(today)}`, meta: [`${totalDone} زيارة مسجلة`, `إنجاز الخطة ${p}%`], parts: todayParts(), brand: state.branding });
+  $("#t-xls", el).onclick = () => exportParts({ filename: `يومي-${today}.xlsx`, parts: todayParts() });
   el.onclick = e => {
     const b = e.target.closest("[data-visit]"); if (!b) return;
     const doc = state.doctors.get(b.dataset.doc);
@@ -206,6 +223,10 @@ export function viewPlan(el) {
   el.innerHTML = `
     <div class="pcard">
       <div class="seg"><button data-w="cur" class="${pv.week === "cur" ? "active" : ""}">هذا الأسبوع</button><button data-w="next" class="${pv.week === "next" ? "active" : ""}">الأسبوع القادم</button></div>
+      <div class="rep-tools no-print">
+        <button class="btn btn-soft btn-sm" id="pl-print"><i class="bi bi-printer ms-1"></i> طباعة الخطة</button>
+        <button class="btn btn-soft btn-sm" id="pl-xls"><i class="bi bi-file-earmark-excel ms-1"></i> Excel</button>
+      </div>
       <div class="d-flex justify-content-between align-items-center mb-2">
         <div class="small text-secondary">من ${esc(fmtShortDate(ws))} إلى ${esc(fmtShortDate(addDays(ws, 5)))} (الجمعة إجازة)</div>
         ${saved ? (saved.status === "approved" ? `<span class="badge-soft b-success">معتمدة من المدير</span>` : saved.status === "submitted" ? `<span class="badge-soft b-gold">بانتظار اعتماد المدير</span>` : `<span class="badge-soft b-secondary">مسودة</span>`) : `<span class="badge-soft b-secondary">لم تُحفظ</span>`}
@@ -225,6 +246,10 @@ export function viewPlan(el) {
     ${locked ? "" : `<div class="d-flex gap-2"><button class="btn btn-soft flex-fill py-3" id="pl-draft">حفظ كمسودة</button>
       <button class="btn btn-gold flex-fill py-3" id="pl-submit"><i class="bi bi-send ms-1"></i> إرسال للاعتماد (${total})</button></div>`}`;
   const redraw = () => viewPlan(el);
+  const planPart = () => ({ name: "خطة الأسبوع", headers: ["اليوم", "التاريخ", "عدد الزيارات", "الأطباء"],
+    rows: DAYS.map((d, i) => [d.name, planDayKey(ws, i), pv.days[d.key].length, pv.days[d.key].map((x, n) => `${n + 1}. ${x.doctorName}${x.area ? " - " + x.area : ""}`).join(" | ") || "—"]) });
+  $("#pl-print", el).onclick = () => printReport({ title: "خطة الأسبوع", sub: `${state.rep.name} · من ${fmtShortDate(ws)} إلى ${fmtShortDate(addDays(ws, 5))}`, meta: [`${total} زيارة`, saved ? (saved.status === "approved" ? "معتمدة" : saved.status === "submitted" ? "بانتظار الاعتماد" : "مسودة") : "لم تُحفظ"], parts: [planPart()], brand: state.branding });
+  $("#pl-xls", el).onclick = () => exportParts({ filename: `خطة-${ws}.xlsx`, parts: [planPart()] });
   $$(".seg button", el).forEach(b => b.onclick = () => { if (pv.dirty && !confirm("لديك تعديلات غير محفوظة. تجاهلها؟")) return; pv.week = b.dataset.w; pv.days = null; pv.dirty = false; redraw(); });
   $$(".daytab", el).forEach(b => b.onclick = () => { pv.day = b.dataset.d; redraw(); });
   if (locked) return;
@@ -262,10 +287,13 @@ export function viewDoctors(el) {
   if (!state.ready.d) { el.innerHTML = skeleton(5); return; }
   el.innerHTML = `<div class="pcard"><div class="d-flex gap-2 mb-3"><input id="dq" class="form-control" placeholder="بحث بالاسم أو المنطقة..." value="${esc(dv.q)}">
     <button class="btn btn-gold" id="d-add" style="white-space:nowrap"><i class="bi bi-plus-lg"></i> طبيب</button>
-    <button class="btn btn-soft" id="d-imp" style="white-space:nowrap" title="استيراد من إكسل"><i class="bi bi-file-earmark-arrow-up"></i></button></div><div id="dlist"></div></div>`;
+    <button class="btn btn-soft" id="d-imp" style="white-space:nowrap" title="استيراد من إكسل"><i class="bi bi-file-earmark-arrow-up"></i></button>
+    <button class="btn btn-soft no-print" id="d-print" style="white-space:nowrap" title="طباعة / PDF"><i class="bi bi-printer"></i></button>
+    <button class="btn btn-soft no-print" id="d-xls" style="white-space:nowrap" title="تصدير Excel"><i class="bi bi-file-earmark-excel"></i></button></div><div id="dlist"></div></div>`;
   const draw = () => {
     const q = normText(dv.q);
     const L = [...state.doctors.values()].filter(d => !q || normText(d.name).includes(q) || normText(d.area).includes(q)).sort((a, b) => S(a.name).localeCompare(S(b.name), "ar"));
+    el._L = L;
     $("#dlist", el).innerHTML = (L.length ? `<div class="small text-secondary mb-2">${L.length} طبيب</div>` : "") + (L.length ? L.map(d => `<button class="vitem" data-id="${esc(d.id)}"><div class="av"><i class="bi bi-person-badge"></i></div>
       <div class="t"><b>${esc(d.name)}</b><small>${esc(d.specialty || "")} ${d.specialty ? "·" : ""} ${esc(d.area)}</small></div>
       ${d.refLocation ? '<span class="badge-soft b-gold"><i class="bi bi-pin-map"></i> مرجعي</span>' : ""}</button>`).join("") : empty("bi-people", "لا يوجد أطباء. أضف طبيبك الأول"));
@@ -274,6 +302,10 @@ export function viewDoctors(el) {
   $("#dq", el).oninput = e => { dv.q = e.target.value; draw(); };
   $("#d-add", el).onclick = () => doctorForm(null);
   $("#d-imp", el).onclick = importForm;
+  const dPart = () => ({ name: "أطبائي", headers: ["الطبيب", "التخصص", "المنطقة", "الهاتف", "العنوان", "الموقع المرجعي"],
+    rows: (el._L || []).map(d => [d.name, d.specialty || "", d.area || "", d.phone || "", d.address || "", d.refLocation ? "مسجل" : "لم يُسجل"]) });
+  $("#d-print", el).onclick = () => printReport({ title: "أطبائي", sub: `${state.rep.name} · ${(el._L || []).length} طبيب`, meta: [dv.q ? `بحث: ${dv.q}` : "كل الأطباء"], parts: [dPart()], brand: state.branding });
+  $("#d-xls", el).onclick = () => exportParts({ filename: `أطبائي-${dayKeyOf()}.xlsx`, parts: [dPart()] });
   $("#dlist", el).addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) doctorForm(state.doctors.get(b.dataset.id)); });
 }
 function loadSheetJS() {
@@ -337,10 +369,18 @@ export function viewHistory(el) {
   const today = dayKeyOf(), from = { today, week: weekStartOf(today), month: today.slice(0, 8) + "01", all: "0000" }[hv.range];
   const L = state.visits.filter(v => v.dayKey >= from);
   el.innerHTML = `<div class="pcard"><div class="seg">${[["today", "اليوم"], ["week", "الأسبوع"], ["month", "الشهر"], ["all", "الكل"]].map(([k, t]) => `<button data-r="${k}" class="${hv.range === k ? "active" : ""}">${t}</button>`).join("")}</div>
+    <div class="rep-tools no-print">
+      <button class="btn btn-soft btn-sm" id="h-print"><i class="bi bi-printer ms-1"></i> طباعة / PDF</button>
+      <button class="btn btn-soft btn-sm" id="h-xls"><i class="bi bi-file-earmark-excel ms-1"></i> Excel</button>
+    </div>
     <div class="small text-secondary mb-2">${L.length} زيارة</div>
     ${L.length ? L.map(v => `<button class="vitem" data-id="${v.id}"><div class="av"><i class="bi bi-clipboard2-check"></i></div>
       <div class="t"><b>${esc(v.doctorName)}</b><small>${esc(fmtShortDate(v.dayKey))} · ${fmtTime(v.deviceTime)} · ${VISIT_KIND[v.kind]}${v.visitType === "double" ? " · مزدوجة مع " + esc(v.withManager) : ""}</small></div>${locBadge(v)}</button>`).join("") : empty("bi-clock-history", "لا توجد زيارات في هذه الفترة")}</div>`;
   $$(".seg button", el).forEach(b => b.onclick = () => { hv.range = b.dataset.r; viewHistory(el); });
+  const hPart = () => ({ name: "زياراتي", headers: ["التاريخ", "الوقت", "الطبيب", "المنطقة", "نوع الزيارة", "حالة الموقع", "دقة GPS (م)", "المسافة (م)", "الملاحظات"],
+    rows: L.map(v => [v.dayKey, fmtTime(v.deviceTime), v.doctorName, v.area || "", VISIT_KIND[v.kind] || "", LOC_STATUS[v.locationStatus]?.label || "", v.accuracy ?? "", v.refDistance != null ? Math.round(v.refDistance) : "", v.notes || ""]) });
+  $("#h-print", el).onclick = () => printReport({ title: "سجل زياراتي", sub: `${state.rep.name} · من ${fmtShortDate(from === "0000" ? L[L.length - 1]?.dayKey || today : from)} إلى ${fmtShortDate(today)}`, meta: [`${L.length} زيارة`], parts: [hPart()], brand: state.branding });
+  $("#h-xls", el).onclick = () => exportParts({ filename: `زياراتي-${today}.xlsx`, parts: [hPart()] });
   $$(".vitem", el).forEach(b => b.onclick = () => {
     const v = state.visits.find(x => x.id === b.dataset.id); if (!v) return;
     openSheet(`<h5 class="fw-bold" style="color:var(--title)">${esc(v.doctorName)}</h5>
@@ -350,7 +390,20 @@ export function viewHistory(el) {
       <tr><th>المسافة عن العيادة</th><td>${fmtDist(v.refDistance)}</td></tr><tr><th>دقة GPS</th><td>${v.accuracy} م</td></tr>
       <tr><th>المنتجات</th><td>${esc((v.products || []).join("، ") || "—")}</td></tr><tr><th>العينات</th><td>${esc((v.samples || []).join("، ") || "—")}</td></tr>
       <tr><th>الملاحظات</th><td>${esc(v.notes)}</td></tr></tbody></table>
-      <a class="btn btn-navy w-100" target="_blank" rel="noopener" href="${mapsLink(v.lat, v.lng)}"><i class="bi bi-geo-alt ms-1"></i> فتح الموقع في الخريطة</a>`);
+      <a class="btn btn-navy w-100" target="_blank" rel="noopener" href="${mapsLink(v.lat, v.lng)}"><i class="bi bi-geo-alt ms-1"></i> فتح الموقع في الخريطة</a>
+      <div class="d-flex gap-2 mt-2 no-print"><button class="btn btn-soft flex-fill" id="vs-print"><i class="bi bi-printer ms-1"></i> طباعة / PDF</button>
+      <button class="btn btn-soft flex-fill" id="vs-xls"><i class="bi bi-file-earmark-excel ms-1"></i> Excel</button></div>`,
+      (sh) => {
+        const part = { name: "الزيارة", headers: ["البند", "القيمة"], rows: [
+          ["الطبيب", v.doctorName], ["المنطقة", v.area || ""], ["التاريخ والوقت", `${fmtShortDate(v.dayKey)} ${fmtTime(v.deviceTime)}`],
+          ["نوع الزيارة", VISIT_KIND[v.kind] || ""], ["فردية/مزدوجة", (VISIT_TYPE[v.visitType] || VISIT_TYPE.single) + (v.withManager ? " مع " + v.withManager : "")],
+          ["حالة الموقع", LOC_STATUS[v.locationStatus]?.label || ""], ["دقة GPS (م)", v.accuracy ?? ""],
+          ["المسافة عن العيادة (م)", v.refDistance != null ? Math.round(v.refDistance) : ""],
+          ["المنتجات", (v.products || []).join("، ") || "—"], ["العينات", (v.samples || []).join("، ") || "—"], ["الملاحظات", v.notes || ""]
+        ] };
+        $("#vs-print", sh).onclick = () => printReport({ title: "تفاصيل الزيارة", sub: `${v.doctorName} · ${fmtShortDate(v.dayKey)} ${fmtTime(v.deviceTime)}`, meta: [`المندوب: ${state.rep.name}`], parts: [part], brand: state.branding });
+        $("#vs-xls", sh).onclick = () => exportParts({ filename: `زيارة-${v.doctorName}-${v.dayKey}.xlsx`, parts: [part] });
+      });
   });
 }
 

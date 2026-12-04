@@ -5,6 +5,7 @@ import { esc, normText, fmtShortDate, fmtTime, fmtDist, weekStartOf, mapsLink } 
 import { LOC_STATUS, VISIT_KIND, VISIT_TYPE } from "./shared-constants.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
 import { visitDetail } from "./dash-visitdetail.js";
+import { printReport, exportParts } from "./shared-reportkit.js";
 
 const f = newFilters("week"); const x = { text: "", loc: "", kind: "", vt: "" };
 export default {
@@ -17,7 +18,7 @@ export default {
       <div><label>فردية / مزدوجة</label><select id="x-vt" class="form-select"><option value="">الكل</option>${Object.entries(VISIT_TYPE).map(([k, v]) => `<option value="${k}" ${x.vt === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
       <div style="flex:2"><label>بحث (طبيب / ملاحظات / منتج)</label><input id="x-text" class="form-control" value="${esc(x.text)}"></div>`;
     host.innerHTML = filterBar({ reps: repsList(), areas: areasList(), f, extra }) + `<div class="card-x"><div class="d-flex justify-content-between mb-2"><h6 id="v-h">سجل الزيارات</h6>
-      <button class="btn btn-soft" id="v-exp"><i class="bi bi-file-earmark-arrow-down ms-1"></i> تصدير Excel</button></div><div id="v-tbl">${skeleton(2)}</div></div>`;
+      <div class="d-flex gap-2 no-print"><button class="btn btn-soft" id="v-print"><i class="bi bi-printer ms-1"></i> طباعة / PDF</button><button class="btn btn-soft" id="v-exp"><i class="bi bi-file-earmark-arrow-down ms-1"></i> تصدير Excel</button></div></div><div id="v-tbl">${skeleton(2)}</div></div>`;
     bindFilters(host, f, () => this.render(host), t, weekStartOf);
     $("#x-loc", host).onchange = e => { x.loc = e.target.value; draw(); };
     $("#x-kind", host).onchange = e => { x.kind = e.target.value; draw(); };
@@ -55,8 +56,13 @@ export default {
       $("#v-h", host).textContent = `سجل الزيارات (${rows.length})`;
     };
     draw();
-    $("#v-exp", host).onclick = () => exportXlsx(`سجل-الزيارات-${f.from}-${f.to}.xlsx`, [{ name: "الزيارات",
+    const vPart = () => ({ name: "الزيارات",
       headers: ["التاريخ", "الوقت", "المندوب", "الطبيب", "المنطقة", "نوع الزيارة", "فردية/مزدوجة", "المدير المرافق", "حالة الموقع", "دقة GPS (م)", "المسافة (م)", "المنتجات", "العينات", "الملاحظات", "خط العرض", "خط الطول"],
-      rows: rows.map(v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area, VISIT_KIND[v.kind], VISIT_TYPE[v.visitType] || VISIT_TYPE.single, v.withManager || "", LOC_STATUS[v.locationStatus]?.label, v.accuracy, v.refDistance ?? "", (v.products || []).join("، "), (v.samples || []).join("، "), v.notes, v.lat, v.lng]) }]);
+      rows: rows.map(v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area, VISIT_KIND[v.kind], VISIT_TYPE[v.visitType] || VISIT_TYPE.single, v.withManager || "", LOC_STATUS[v.locationStatus]?.label, v.accuracy, v.refDistance ?? "", (v.products || []).join("، "), (v.samples || []).join("، "), v.notes, v.lat, v.lng]) });
+    $("#v-exp", host).onclick = () => exportParts({ filename: `سجل-الزيارات-${f.from}-${f.to}.xlsx`, parts: [vPart()] });
+    const vPrintPart = () => ({ name: "الزيارات", headers: ["التاريخ", "الوقت", "المندوب", "الطبيب", "المنطقة", "نوع الزيارة", "حالة الموقع", "دقة GPS (م)", "المسافة (م)", "المنتجات", "الملاحظات"],
+      rows: rows.map(v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area, VISIT_KIND[v.kind], LOC_STATUS[v.locationStatus]?.label, v.accuracy, v.refDistance ?? "", (v.products || []).join("، "), v.notes]) });
+    $("#v-print", host).onclick = () => printReport({ title: "سجل الزيارات", sub: `الفترة: ${f.from} إلى ${f.to}`,
+      meta: [f.rep ? (state.reps.get(f.rep)?.name || f.rep) : "كل المناديب", f.area || "كل المناطق", `${rows.length} زيارة`], parts: [vPrintPart()], brand: state.branding });
   }
 };

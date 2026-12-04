@@ -33,6 +33,7 @@ export function summarize(plans, visits, from, to, today, f = {}) {
   const overdue = items.filter(i => i.dayKey < today && !isDone(i, done));
   return {
     items, visits: vs, planned: items.length, due: dueItems.length, executed, overdue,
+    visitsCount: vs.length, plannedDone: executed,
     rate: pct(executed, dueItems.length),
     mismatch: vs.filter(v => v.locationStatus === "mismatch").length,
     matched: vs.filter(v => v.locationStatus === "matched").length,

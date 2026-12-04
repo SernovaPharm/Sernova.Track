@@ -150,6 +150,8 @@ const EN = {
   "حذف نهائي": "Permanent delete", "مسح نهائي": "Wipe permanently", "جاري تحديد الموقع...": "Locating...",
   "الموقع": "Location", "حالة الموقع": "Location status", "مطابقة الموقع": "Location match", "المسافة": "Distance", "المسافة (م)": "Distance (m)",
   "المسافة عن العيادة": "Distance from clinic", "دقة GPS": "GPS accuracy", "دقة GPS (م)": "GPS accuracy (m)", "خط العرض": "Latitude", "خط الطول": "Longitude",
+  "طباعة / PDF": "Print / PDF", "طباعة التقرير": "Print report", "طباعة الخطة": "Print plan", "طباعة": "Print",
+  "الدكتور": "Doctor", "البند": "Field", "القيمة": "Value", "أطبائي": "My doctors", "زياراتي": "My visits", "خطة الأسبوع": "Week plan",
   "محاولة": "attempt", "محاولات": "attempts",
   "دقة ضعيفة": "Low accuracy", "دقة GPS ضعيفة": "Weak GPS accuracy",
   "دقة الموقع ضعيفة، سيظهر التنبيه للمدير": "Location accuracy is weak. The manager will see a low-accuracy flag.",

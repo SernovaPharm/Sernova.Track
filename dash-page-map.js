@@ -6,6 +6,7 @@ import { VISIT_KIND, LOC_STATUS } from "./shared-constants.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
 import { visitDetail } from "./dash-visitdetail.js";
 import { t } from "./shared-i18n.js";
+import { printReport, exportParts } from "./shared-reportkit.js";
 
 const f = newFilters("today");
 let focusRep = ""; // المندوب المحدد للتركيز على مساره
@@ -32,6 +33,7 @@ function openPlace(at, order) {
   const rr = state.reps.get(first.repId);
   const d = state.doctors.get(first.doctorId);
   const initials = (first.repName || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
+  const iniDoc = (first.doctorName || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
   const av = rr && rr.photo ? `<img src="${esc(rr.photo)}" alt="">` : esc(initials);
   const chip = v => `<span class="badge-soft b-${LOC_STATUS[v.locationStatus]?.cls || "secondary"}">${esc(t(LOC_STATUS[v.locationStatus]?.label || ""))}</span>`;
   const last = at[at.length - 1];
@@ -46,7 +48,7 @@ function openPlace(at, order) {
   const head = `<div class="pm-head">
       <div class="pm-av">${av}</div>
       <div class="pm-id"><div class="pm-name"><b>${esc(first.repName)}</b>${tags}</div>
-        <div class="pm-sub">${esc(t("زار"))}: ${esc(first.doctorName)}${d && d.area ? ` · ${esc(d.area)}` : ""}</div>
+        <div class="kd-visit-line"><span class="kd-tag kd-tag-doc"><i class="bi bi-person-vcard"></i>${esc(t("الدكتور"))}</span><span class="kd-av kd-av-doc">${esc(iniDoc)}</span><b class="kd-nm">${esc(first.doctorName)}</b><span class="kd-sub2">${esc([first.specialty, d && d.area].filter(Boolean).join(" · "))}</span></div>
         ${d && d.address ? `<div class="pm-sub">${esc(d.address)}</div>` : ""}</div>
       <div class="pm-cnt"><b>${at.length}</b><span>${esc(t("زيارة"))}</span></div>
     </div>
@@ -70,9 +72,14 @@ function openPlace(at, order) {
       <div class="pm-act"><button class="btn btn-soft btn-sm" data-vid="${v.id}">${esc(t("تفاصيل الزيارة"))}</button></div>
     </div>`;
   }).join("");
-  const api = modal(esc(t("تفاصيل الموقع")), head + `<div class="pm-list">${list}</div>`, {
+  const api = modal(esc(t("تفاصيل الموقع")), head + `<div class="kd-bar no-print"><button class="btn btn-soft btn-sm" id="pm-print"><i class="bi bi-printer ms-1"></i>${esc(t("طباعة / PDF"))}</button><button class="btn btn-navy btn-sm" id="pm-xls"><i class="bi bi-file-earmark-excel ms-1"></i>${esc(t("تصدير Excel"))}</button></div><div class="pm-list">${list}</div>`, {
     size: "modal-lg",
     onMount: (wrap) => {
+      const part = { name: "زيارات المكان",
+        headers: ["التاريخ", "الوقت", "المندوب", "الطبيب", "المنطقة", "نوع الزيارة", "حالة الموقع", "دقة GPS (م)", "المسافة (م)", "الملاحظات"],
+        rows: at.map(v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area || "", VISIT_KIND[v.kind] || "", LOC_STATUS[v.locationStatus]?.label || "", v.accuracy ?? "", v.refDistance != null ? Math.round(v.refDistance) : "", v.notes || ""]) };
+      wrap.querySelector("#pm-print").onclick = () => printReport({ title: "تفاصيل المكان", sub: `${first.doctorName} · ${d && d.area ? d.area : ""}`, meta: [`${at.length} زيارة`, `المندوب: ${first.repName}`], parts: [part], brand: state.branding });
+      wrap.querySelector("#pm-xls").onclick = () => exportParts({ filename: `زيارات-${first.doctorName}.xlsx`, parts: [part] });
       wrap.querySelectorAll("[data-vid]").forEach(b => {
         b.onclick = () => { const v = at.find(x => x.id === b.dataset.vid); if (v) { api.close(); setTimeout(() => visitDetail(v), 250); } };
       });

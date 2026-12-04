@@ -175,3 +175,35 @@ html[data-theme=light] .note-bg.mpop{background:rgba(15,27,51,.35)}
 /* قائمة المنتجات والعينات تفتح لأعلى فوق الحقل عشان الكيبورد ما يغطيها */
 .pl-wrap .pl-box{top:auto;bottom:100%;margin:0 0 6px;max-height:176px;border-radius:14px;border:1px solid var(--gold-line,#EAD9AC);box-shadow:0 -8px 24px rgba(10,25,50,.28)}
 .pl-wrap .pl-it{padding:9px 14px;font-size:.9rem}
+
+/* أزرار الطباعة والتصدير داخل شاشات المندوب */
+.rep-tools{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}
+.rep-tools .btn{font-size:.8rem;padding:.35rem .6rem}
+
+/* ===== الطباعة (A4) — نفس أسلوب لوحة التحكم ===== */
+#print-root{display:none;font-family:'Cairo',sans-serif;color:#000;line-height:1.45;direction:rtl;box-sizing:border-box}
+#print-root *{box-sizing:border-box}
+#print-root *{line-height:1.45}
+@media print{
+  body.printing #app,body.printing #toasts,body.printing #sheet-root,body.printing #inst-bar,body.printing .bnav,body.printing .demo-pill,body.printing .no-print{display:none!important}
+  body.printing #print-root{display:block!important}
+  body.printing{background:#fff!important;padding:0!important}
+  @page{size:A4;margin:12mm}
+  body.printing #print-root{width:186mm!important;margin:0 auto}
+}
+#print-root .pr-head{display:block;border-bottom:2px solid #0F1B33;padding-bottom:8px;margin-bottom:12px;overflow:hidden}
+#print-root .pr-head img{float:right;max-height:60px;max-width:130px;object-fit:contain;margin-left:12px}
+#print-root .pr-head .pr-id{display:block}
+#print-root .pr-head h2{display:block;margin:0;color:#0F1B33;font-size:16pt;font-weight:800}
+#print-root .pr-head h4{display:block;margin:2px 0;color:#8a6410;font-size:12pt;font-weight:700}
+#print-root .pr-sub{display:block;color:#444;font-size:9.5pt}
+#print-root h3{font-size:11pt;font-weight:800;color:#0F1B33;border-right:4px solid #C9962B;padding-right:8px;margin:14px 0 6px}
+#print-root .pr-tbl{width:100%;border-collapse:collapse;font-size:9pt;border:1px solid #333}
+#print-root .pr-tbl thead{display:table-header-group}
+#print-root .pr-tbl th{background:#e8e8e8;font-weight:800;border:1px solid #333;padding:4px 6px;text-align:right}
+#print-root .pr-tbl td{border:1px solid #777;padding:3px 6px;text-align:right;vertical-align:top}
+#print-root .pr-tbl tr{break-inside:avoid;page-break-inside:avoid}
+#print-root .pr-tbl tbody tr:nth-child(even) td{background:#f4f4f4}
+#print-root .pr-tbl.pr-wide{font-size:7.8pt}
+#print-root .pr-tbl.pr-wide th,#print-root .pr-tbl.pr-wide td{padding:2px 4px}
+#print-root .pr-foot{border-top:1px solid #333;color:#333;font-size:8.5pt;margin-top:14px;padding-top:5px;text-align:center}
