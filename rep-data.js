@@ -6,6 +6,7 @@ import {
 } from "./shared-fb.js";
 import { drName, stripDr, drDays, normCode, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey } from "./shared-utils.js";
 import { MATCH_RADIUS_M } from "./shared-constants.js";
+import { guardAction } from "./shared-updater.js";
 
 export const state = { uid: null, repId: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], managers: [], listeners: [], ready: { d: false, p: false, v: false } };
 const subs = new Set();
@@ -16,6 +17,7 @@ function notify() { subs.forEach(f => f()); }
 
 /* ---------- الدخول ---------- */
 export async function login(code, pin) {
+  await guardAction();
   const c = normCode(code);
   if (!c) throw new Error("أدخل كود المندوب");
   const idx = await getDoc(doc(db, "loginIndex", c)).catch(() => null);
@@ -152,6 +154,7 @@ export async function removeDoctor(id) { await fast(deleteDoc(doc(db, "doctors",
 export function planId(weekStart) { return `${state.repId}_${weekStart}`; }
 export function getPlan(weekStart) { return state.plans.get(planId(weekStart)) || null; }
 export async function savePlan(weekStart, days, submit) {
+  if (submit) await guardAction();
   const id = planId(weekStart), old = state.plans.get(id);
   if (old && old.status !== "draft") throw new Error("الخطة معتمدة ولا يمكن تعديلها. اطلب من المدير إعادة فتحها.");
   const clean = {};
@@ -199,6 +202,7 @@ export function todayItems(today = dayKeyOf()) {
 
 // يحفظ الزيارة. kind: planned | late | unplanned و visitType: single | double ومع أي مدير كانت
 export async function saveVisit({ doctor, kind, planDate, products, samples, notes, pos, visitType, withManager }) {
+  await guardAction();
   const ref = doctor.refLocation && typeof doctor.refLocation.lat === "number" ? doctor.refLocation : null;
   const ev = evalLocation(pos, ref, MATCH_RADIUS_M);
   const vref = doc(collection(db, "visits"));

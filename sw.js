@@ -1,6 +1,6 @@
 // Service Worker: يخزن الواجهة ليعمل التطبيق دون إنترنت. بيانات Firestore تُخزَّن بواسطة Firestore نفسه.
-const VERSION = "pt-rep-v35";
-const SHELL = ["./rep.html", "./rep.webmanifest", "./rep.css", "./rep-app.js", "./rep-data.js", "./rep-gps.js", "./rep-ui.js", "./rep-views.js", "./rep-install.js", "./shared-firebase-config.js", "./shared-fb.js", "./shared-constants.js", "./shared-utils.js", "./shared-branding.js", "./shared-reportkit.js", "./shared-theme.js", "./icon-192.png", "./icon-512.png"];
+const VERSION = "pt-rep-v1.36";
+const SHELL = ["./rep.html", "./rep.webmanifest", "./rep.css", "./rep-app.js", "./rep-data.js", "./rep-gps.js", "./rep-ui.js", "./rep-views.js", "./rep-install.js", "./shared-firebase-config.js", "./shared-fb.js", "./shared-constants.js", "./shared-utils.js", "./shared-branding.js", "./shared-reportkit.js", "./shared-theme.js", "./shared-updater.js", "./icon-192.png", "./icon-512.png"];
 const CDN_HOSTS = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com", "www.gstatic.com", "cdn.sheetjs.com"];
 
 self.addEventListener("install", e => {
@@ -9,6 +9,9 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+// رسالة من الصفحة عند التحديث: نفعّل النسخة الجديدة فورًا
+self.addEventListener("message", e => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
+
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
@@ -16,9 +19,11 @@ self.addEventListener("fetch", e => {
   const sameOrigin = url.origin === location.origin;
   if (!sameOrigin && !CDN_HOSTS.includes(url.hostname)) return; // Firestore/Auth لا تمر عبر الكاش
   if (sameOrigin) {
-    // الشبكة أولًا ثم الكاش (لتصل التحديثات بسرعة)
-    e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(VERSION).then(ch => ch.put(req, c)); return r; })
-      .catch(() => caches.match(req).then(m => m || caches.match("./index.html"))));
+    // رقم النسخة يُقرأ دائمًا من الشبكة (حتى لا يعلق كاش قديم)
+    if (url.pathname.endsWith("/version.json")) return;
+    // الشبكة أولًا بدون كاش المتصفح، ثم الكاش عند انقطاع الإنترنت
+    e.respondWith(fetch(req, { cache: "no-store" }).then(r => { const c = r.clone(); caches.open(VERSION).then(ch => ch.put(req, c)); return r; })
+      .catch(() => caches.match(req).then(m => m || caches.match("./rep.html") || caches.match("./index.html"))));
   } else {
     e.respondWith(caches.match(req).then(m => m || fetch(req).then(r => { const c = r.clone(); caches.open(VERSION).then(ch => ch.put(req, c)); return r; })));
   }

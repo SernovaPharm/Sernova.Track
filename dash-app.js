@@ -1,3 +1,4 @@
+import { initUpdate } from "./shared-updater.js";
 import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
 import { applyDir, translateTree, langSegHtml, bindLangSeg, dateLoc } from "./shared-i18n.js";
 applyDir();
@@ -109,19 +110,6 @@ subscribe(() => {
 watchAuth(async () => { await initBranding(); signedIn = true; renderShell(); }, () => { signedIn = false; active = null; renderLogin(); }, e => { signedIn = false; active = null; renderLogin(errText(e)); });
 window.addEventListener("pt-brand", () => { const b = $("#side-brand"); if (b) b.innerHTML = (brandMark(state.branding, "logo brand-img") || `<div class="logo">PT</div>`) + esc(state.branding.name); });
 
-// تحديث تلقائي للوحة المدير: نفحص رقم النسخة المنشورة عند الفتح وكل 30 دقيقة وعند الرجوع للتبويب
-(async () => {
-  let cur = "";
-  const check = async () => {
-    try {
-      const r = await fetch("./version.json?t=" + Date.now(), { cache: "no-store" });
-      const j = await r.json();
-      if (!j || !j.v) return;
-      if (!cur) { cur = j.v; return; }
-      if (j.v !== cur) location.reload();
-    } catch (e) {}
-  };
-  check();
-  setInterval(check, 30 * 60 * 1000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
-})();
+// تحديث فوري للوحة المدير: نفس آلية التطبيق — تقرأ version.json وتعرض «تم تحديث التطبيق» ثم تحدّث
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+initUpdate();

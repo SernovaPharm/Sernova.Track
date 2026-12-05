@@ -6,6 +6,7 @@ import {
 } from "./shared-fb.js";
 import { drName, stripDr, drDays, normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems, S, validDayKey } from "./shared-utils.js";
 import { PIN_LENGTH } from "./shared-constants.js";
+import { guardAction } from "./shared-updater.js";
 
 export const state = { uid: null, me: null, branding: { name: 'PharmaTrack', logo: '' }, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], products: new Map(), ready: {}, cacheFrom: null, unsubs: [], errors: {} };
 
@@ -282,12 +283,14 @@ async function notifyRep(repId, text, kind = "note") {
   await pushOut(repId, kind === "plan" ? "خطة أسبوعية" : "رسالة من المدير", text, kind);
 }
 export async function approvePlan(id) {
+  await guardAction();
   const p = state.plans.get(id);
   await updateDoc(doc(db, "plans", id), { status: "approved", approvedAt: serverTimestamp(), approvedBy: state.uid });
   log("approve_plan", { planId: id });
   if (p) await notifyRep(p.repId, `اعتمد المدير خطتك لأسبوع ${id.split("_")[1] || ""}. يمكنك تنفيذها الآن.`, "plan");
 }
 export async function reopenPlan(id) {
+  await guardAction();
   const p = state.plans.get(id);
   await updateDoc(doc(db, "plans", id), { status: "draft", reopenedAt: serverTimestamp(), reopenedBy: state.uid });
   log("reopen_plan", { planId: id });
