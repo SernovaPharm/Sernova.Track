@@ -413,5 +413,12 @@ html[data-theme=light] .note-bg.mpop{background:rgba(15,27,51,.35)}
 .ow-prog{width:92px;flex:none;display:flex;flex-direction:column;gap:3px}
 .ow-bar{height:6px;border-radius:4px;background:var(--soft);overflow:hidden}
 .ow-bar i{display:block;height:100%;background:#1f8a5b}
+.ow-time{display:inline-flex;align-items:center;gap:4px;font-size:.78rem;color:var(--mut);white-space:nowrap;flex:none}
+.ow-chips{display:flex;gap:5px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.ow-pill.sm{font-size:.68rem;padding:2px 8px;font-weight:700}
+.ow-sort{display:inline-flex;align-items:center;gap:5px;font-size:.74rem;color:var(--mut)}
+.ow-live{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;font-weight:700;color:#1f8a5b;background:rgba(31,138,91,.12);border:1px solid rgba(31,138,91,.35);border-radius:999px;padding:2px 9px}
+.ow-live i{font-size:.8rem;animation:owpulse 1.8s ease-in-out infinite}
+@keyframes owpulse{0%,100%{opacity:.45}50%{opacity:1}}
 .ow-list .empty{padding:18px 0}
-@media (max-width:575px){.ow-rep{display:none}.ow-prog{display:none}}
+@media (max-width:575px){.ow-rep{display:none}.ow-prog{display:none}.ow-time{display:none}.ow-chips{justify-content:flex-start}}

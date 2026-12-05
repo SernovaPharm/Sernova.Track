@@ -4,7 +4,7 @@ import { $, pageHead, kpi, chart, filterBar, bindFilters, skeleton, empty, destr
 import { t as tr } from "./shared-i18n.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
 import { addDays, weekStartOf, fmtShortDate, fmtTime, esc, S } from "./shared-utils.js";
-import { COLORS } from "./shared-constants.js";
+import { COLORS, VISIT_KIND, LOC_STATUS } from "./shared-constants.js";
 import { openKpi } from "./dash-kpidetail.js";
 import { printReport, exportParts, periodLine } from "./shared-reportkit.js";
 
@@ -35,28 +35,24 @@ function drawNeed(host, t) {
   }).join("") : `<div class="empty"><i class="bi bi-check2-circle"></i>كل الأطباء اتزاروا خلال آخر ${N} يوم</div>`;
 }
 
-// نشاط اليوم لكل مندوب: بدأ؟ آخر زيارة؟ ومن لم يسجل شيئًا وعنده خطة
-function drawActive(host, t) {
-  const rows = repsList().filter((r) => r.status === "active" && (!f.rep || r.id === f.rep)).map((r) => {
-    const s = summarize(state.plans, state.visits, t, t, t, { rep: r.id, area: f.area });
-    const vs = state.visits.filter((v) => v.repId === r.id && v.dayKey === t);
-    const lastV = vs.map((v) => v.deviceTime || "").sort().pop() || "";
-    const st = vs.length ? "on" : s.planned ? "off" : "none";
-    return { r, planned: s.planned, done: vs.length, lastV, st };
-  });
-  const cnt = (k) => rows.filter((x) => x.st === k).length;
-  host.querySelector("#ac-sum").innerHTML = `<span class="ow-pill ow-p-ok">بدأوا ${cnt("on")}</span><span class="ow-pill ow-p-bad">لم يبدأوا ${cnt("off")}</span><span class="ow-pill ow-p-mute">بدون خطة ${cnt("none")}</span>`;
-  const ord = { off: 0, on: 1, none: 2 };
-  rows.sort((a, b) => ord[a.st] - ord[b.st] || (b.lastV || "").localeCompare(a.lastV || "") || S(a.r.name).localeCompare(S(b.r.name), "ar"));
-  host.querySelector("#ac-list").innerHTML = rows.length ? rows.map((x) => {
-    const pct = x.planned ? Math.min(100, Math.round(x.done * 100 / x.planned)) : (x.done ? 100 : 0);
-    const sub = x.st === "on" ? `آخر زيارة ${fmtTime(x.lastV)}` : x.st === "off" ? "لم يسجّل أي زيارة بعد" : "لا توجد خطة اليوم";
-    const label = x.st === "on" ? "بدأ" : x.st === "off" ? "لم يبدأ" : "بدون خطة";
-    return `<div class="ow-row ow-${x.st}"><span class="ow-av">${esc(ini(x.r.name))}</span>
-      <div class="ow-main"><b>${esc(x.r.name)}</b><small>${esc(sub)}</small></div>
-      <div class="ow-prog"><div class="ow-bar"><i style="width:${pct}%"></i></div><small>${x.done}${x.planned ? " / " + x.planned : ""} زيارة</small></div>
-      <div class="ow-end"><span class="ow-pill ow-p-${x.st === "on" ? "ok" : x.st === "off" ? "bad" : "mute"}">${label}</span></div></div>`;
-  }).join("") : `<div class="empty"><i class="bi bi-people"></i>لا يوجد مناديب نشطون</div>`;
+// زيارات اليوم اللي تمت فعلًا لكل المناديب (الأحدث أولًا)
+function drawToday(host, t) {
+  const rows = state.visits
+    .filter((v) => v.dayKey >= f.from && v.dayKey <= f.to && (!f.rep || v.repId === f.rep) && (!f.area || v.area === f.area))
+    .sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
+  host.querySelector("#ac-cnt").textContent = rows.length;
+  const box = host.querySelector("#ac-list");
+  box.innerHTML = rows.length ? rows.map((v) => {
+    const ls = LOC_STATUS[v.locationStatus] || LOC_STATUS.pending;
+    const sev = v.locationStatus === "matched" ? "on" : v.locationStatus === "mismatch" ? "bad" : "none";
+    const kind = VISIT_KIND[v.kind] || VISIT_KIND.planned;
+    const kc = v.kind === "unplanned" ? "warn" : v.kind === "late" ? "bad" : "mute";
+    const lc = ls.cls === "success" ? "ok" : ls.cls === "danger" ? "bad" : ls.cls === "gold" ? "warn" : "mute";
+    return `<div class="ow-row ow-${sev}"><span class="ow-av">${esc(ini(v.repName))}</span>
+      <div class="ow-main"><b>${esc(v.doctorName || "—")}</b><small>${esc(v.repName || "")} · ${esc(v.area || "")}</small></div>
+      <div class="ow-time"><i class="bi bi-clock"></i>${esc(fmtTime(v.deviceTime))}</div>
+      <div class="ow-chips"><span class="ow-pill ow-p-${kc} sm">${esc(kind)}</span><span class="ow-pill ow-p-${lc} sm">${esc(ls.label)}</span></div></div>`;
+  }).join("") : `<div class="empty"><i class="bi bi-calendar-check"></i>مفيش زيارات مسجّلة النهارده</div>`;
 }
 
 export default {
@@ -65,6 +61,7 @@ export default {
     if (!isReady("reps", "doctors", "plans", "visits")) { host.innerHTML = skeleton(8); return; }
     const t = today(), single = f.from === f.to;
     const lbl = single && f.from === t ? "اليوم" : "في الفترة";
+    const ttl = single && f.from === t ? "اليوم" : "الفترة";
     const S = summarize(state.plans, state.visits, f.from, f.to, t, f);
     const reps = repsList();
     host.innerHTML = pageHead("ملخص الأداء", "نظرة عامة على المناديب والزيارات " + (single && f.from === t ? "اليوم" : "في الفترة المحددة"), `<div class="d-flex gap-2 no-print"><button class="btn btn-soft px-3" id="ov-print"><i class="bi bi-printer ms-1"></i> طباعة التقرير</button><button class="btn btn-navy px-3" id="ov-xls"><i class="bi bi-file-earmark-excel ms-1"></i> تصدير Excel</button></div>`) + filterBar({ reps, areas: areasList(), f }) + `
@@ -85,7 +82,7 @@ export default {
           <div class="ow-ctl"><span>بدون زيارة أكتر من</span><input type="number" id="nd-n" min="1" max="60" value="${needDays()}" class="form-control"><span>يوم</span>
             <button type="button" class="ow-chip" data-d="7">7</button><button type="button" class="ow-chip" data-d="14">14</button><button type="button" class="ow-chip" data-d="30">30</button></div></div>
           <div id="nd-list" class="ow-list"></div></div></div>
-        <div class="col-lg-6"><div class="card-x ow"><div class="ow-h"><h6>نشاط النهارده لحظي</h6><div class="ow-sum" id="ac-sum"></div></div>
+        <div class="col-lg-6"><div class="card-x ow"><div class="ow-h"><h6>زيارات ${ttl} للمناديب <span class="badge-soft b-gold" id="ac-cnt">0</span></h6><div class="ow-sum"><span class="ow-sort"><i class="bi bi-sort-down"></i>الأحدث أولًا</span></div></div>
           <div id="ac-list" class="ow-list"></div></div></div>
       </div>`;
     bindFilters(host, f, () => this.render(host), t, weekStartOf);
@@ -110,7 +107,7 @@ export default {
     const wk = weekStartOf(t), mo = t.slice(0, 8) + "01";
     const W = reps.filter(r => !f.rep || r.id === f.rep).map(r => ({ n: r.name, w: state.visits.filter(v => v.repId === r.id && v.dayKey >= wk).length, m: state.visits.filter(v => v.repId === r.id && v.dayKey >= mo).length }));
 
-    drawNeed(host, t); drawActive(host, t);
+    drawNeed(host, t); drawToday(host, t);
     const ndIn = host.querySelector("#nd-n");
     const setN = (n) => { n = Math.max(1, Math.min(60, parseInt(n, 10) || 14)); localStorage.setItem("pt-need-days", String(n)); ndIn.value = n; drawNeed(host, t); };
     ndIn.onchange = () => setN(ndIn.value); ndIn.oninput = () => { if (ndIn.value) setN(ndIn.value); };
