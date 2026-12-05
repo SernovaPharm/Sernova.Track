@@ -67,12 +67,20 @@ export function setKickHandler(f) { onKicked = f; }
 function startListeners() {
   stopListeners();
   const rid = state.repId, opt = { includeMetadataChanges: true };
-  // صلاحيات هذا المندوب من شاشة الأدمن: تتحدث لحظيًا بدون إعادة تسجيل دخول
-  state.listeners.push(onSnapshot(doc(db, "perms", state.uid), s => {
-    state.perms = s.exists() ? s.data() : null;
+  // صلاحيات هذا المندوب من شاشة الأدمن: تتحدث لحظيًا بدون إعادة تسجيل دخول.
+  // الأدمن يحفظها على معرّف المندوب (repId)، والنسخة 1.37 كانت تحفظها على معرّف حساب الدخول.
+  // نسمع للاثنين، ومستند repId له الأولوية. فشل أحدهما (قاعدة قديمة مثلًا) لا يلغي الآخر.
+  const pp = { a: null, b: null };
+  const applyPerms = () => {
+    state.perms = pp.a || pp.b || null;
     try { window.dispatchEvent(new CustomEvent("pt-perms")); } catch (e) {}
     notify();
-  }, e => { state.perms = null; }));
+  };
+  const permWatch = (id, slot) => state.listeners.push(onSnapshot(doc(db, "perms", id), s => {
+    pp[slot] = s.exists() ? s.data() : null; applyPerms();
+  }, e => { console.warn("perms", id, e && e.code); pp[slot] = null; applyPerms(); }));
+  permWatch(rid, "a");
+  if (state.uid !== rid) permWatch(state.uid, "b");
   const fail = k => e => { console.error(k, e); state.ready[k] = true; notify(); };
   // لو المدير حذف حساب المندوب: يخرج تلقائيًا من التطبيق
   let kicked = false;

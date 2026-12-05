@@ -18,6 +18,7 @@ import repPage from "./dash-page-rep.js";
 import repNew from "./dash-page-repnew.js";
 import managers from "./dash-page-managers.js";
 import permsPage from "./dash-page-perms.js";
+import { effSig } from "./shared-perms.js";
 import { openPushPanel, initPush } from "./dash-pushui.js";
 
 const PAGES = {
@@ -63,7 +64,7 @@ function renderShell() {
   translateTree($("#app"));
   $("#bell").onclick = openPushPanel;
   initPush();
-  lastPerms = JSON.stringify(state.perms || null);
+  lastPerms = effSig(state.perms);
   $("#burger").onclick = () => { $("#side").classList.add("open"); $("#bd").classList.add("show"); };
   $("#bd").onclick = closeSide;
   $$(".nl").forEach(a => a.onclick = closeSide);
@@ -102,12 +103,14 @@ function showHealth() {
 }
 // تغيّر الصلاحيات لحظيًا: نعيد بناء القائمة والصفحة بدون إعادة تسجيل دخول
 window.addEventListener("pt-perms", () => {
-  const j = JSON.stringify(state.perms || null);
+  const j = effSig(state.perms);
   if (j === lastPerms || !signedIn) return;
   lastPerms = j;
   renderShell();
   toast("تم تحديث صلاحياتك", "inf", 3000);
 });
+// مدى التواريخ: نفحص كل دقيقة لو صلاحية بدأت أو انتهت (تتشال لوحدها)
+setInterval(() => { try { window.dispatchEvent(new CustomEvent("pt-perms")); } catch (e) {} }, 60000);
 window.addEventListener("pt-theme", () => { try { if (typeof go === "function" && document.querySelector("#page")) go(); } catch (e) {} });
 window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
 // تحديث حي للصفحة عند وصول بيانات جديدة (بدون إزعاج أثناء الكتابة)

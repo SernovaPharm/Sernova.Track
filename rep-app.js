@@ -10,6 +10,7 @@ import { brandMark } from "./shared-branding.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 import { pushSupported, pushConfigured, pushPermission, enablePush, existingToken } from "./shared-push.js";
 import { initUpdate } from "./shared-updater.js";
+import { effSig } from "./shared-perms.js";
 
 const TABS = [["today", "اليوم", "bi-house-door", viewToday], ["plan", "الخطة", "bi-calendar-week", viewPlan], ["doctors", "الأطباء", "bi-people", viewDoctors], ["history", "السجل", "bi-clock-history", viewHistory]];
 // التابات المسموحة لهذا المندوب من شاشة الصلاحيات (تاب محجوب لا يظهر ولا يُفتح حتى بالرابط)
@@ -31,8 +32,9 @@ initUpdate();
 window.addEventListener("pt-error", e => toast(e.detail, "err", 6000));
 // تغيّرت صلاحياتي من لوحة المدير: نعيد بناء التابات فورًا بدون إعادة تسجيل دخول
 let lastPermsJ = "";
+setInterval(() => { try { window.dispatchEvent(new CustomEvent("pt-perms")); } catch (e) {} }, 60000); // مدى التواريخ
 window.addEventListener("pt-perms", () => {
-  const j = JSON.stringify(state.perms || null);
+  const j = effSig(state.perms);
   if (j === lastPermsJ) return;
   lastPermsJ = j;
   if (!signedIn) return;

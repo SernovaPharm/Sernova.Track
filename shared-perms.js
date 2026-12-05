@@ -49,10 +49,42 @@ export const GROUPS = [
 
 export const group = (g) => GROUPS.find((x) => x.g === g);
 
-// صلاحية واحدة: غير محددة = مسموحة
-export function can(perms, g, k) {
+// تاريخ اليوم بتوقيت الجهاز بصيغة YYYY-MM-DD
+export function todayKey(d) {
+  const x = d || new Date();
+  return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+}
+const DK = /^\d{4}-\d{2}-\d{2}$/;
+// مدى التاريخ لصلاحية واحدة: {from,to} (كلاهما اختياري). نص فاضي = بلا حد.
+export function rangeOf(perms, g, k) {
+  const r = perms && perms.ranges && perms.ranges[g] && perms.ranges[g][k];
+  if (!r || typeof r !== "object") return { from: "", to: "" };
+  return { from: DK.test(r.from || "") ? r.from : "", to: DK.test(r.to || "") ? r.to : "" };
+}
+// حالة المدى الآن: none (بلا مدى) | before (لسه ما بدأ) | active (ساري) | expired (انتهى)
+export function rangeState(perms, g, k, today) {
+  const r = rangeOf(perms, g, k), t = today || todayKey();
+  if (!r.from && !r.to) return "none";
+  if (r.from && t < r.from) return "before";
+  if (r.to && t > r.to) return "expired";
+  return "active";
+}
+
+// صلاحية واحدة: غير محددة = مسموحة. لو الخانة مفعّلة وليها مدى تاريخ، تسري داخل المدى فقط.
+// الخانة الملغاة = محجوبة دائمًا (المدى لا يفتحها).
+export function can(perms, g, k, today) {
   if (!perms || !perms[g] || typeof perms[g] !== "object") return true;
-  return perms[g][k] !== false;
+  if (perms[g][k] === false) return false;
+  const st = rangeState(perms, g, k, today);
+  return st === "none" || st === "active";
+}
+
+// بصمة الحالة الفعلية الآن (تتغير لما يمر تاريخ مدى حتى لو المستند ما اتغيرش)
+export function effSig(perms, today) {
+  const t = today || todayKey();
+  const o = [];
+  GROUPS.forEach((gr) => gr.items.forEach((it) => { if (!can(perms, gr.g, it.k, t)) o.push(gr.g + "." + it.k); }));
+  return o.join(",") + "|" + (areaList(perms) || []).join(",");
 }
 
 // المناطق المسموحة: null أو مصفوفة فاضية = كل المناطق
@@ -71,6 +103,7 @@ export function allOn() {
   const o = {};
   GROUPS.forEach((gr) => { o[gr.g] = {}; gr.items.forEach((it) => { o[gr.g][it.k] = true; }); });
   o.areas = [];
+  o.ranges = {};
   return o;
 }
 
