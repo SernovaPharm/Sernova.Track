@@ -8,8 +8,9 @@ import { drName, stripDr, drDays, normCode, doctorId, evalLocation, dayKeyOf, is
 import { MATCH_RADIUS_M } from "./shared-constants.js";
 import { guardAction } from "./shared-updater.js";
 import { can as canPerm, areaOk as areaOkPerm } from "./shared-perms.js";
+import { pushPermission, existingToken } from "./shared-push.js";
 
-export const state = { uid: null, repId: null, perms: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], managers: [], listeners: [], ready: { d: false, p: false, v: false } };
+export const state = { uid: null, repId: null, push: { ok: false, rid: "", at: 0 }, perms: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], managers: [], listeners: [], ready: { d: false, p: false, v: false } };
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 // كتابة سريعة: الواجهة تتحدّث فورًا من الذاكرة المحلية، والأخطاء الحقيقية (صلاحيات) ما زالت تظهر
@@ -254,11 +255,33 @@ export async function saveVisit({ doctor, kind, planDate, products, samples, not
 // إشعارات الهاتف: رمز الجهاز يُحفظ في devices ليقرأه العامل ويُرسل منه
 const tokenKey = tk => { let h = 0; const s = String(tk || ""); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return `${state.uid}_${h.toString(36)}`; };
 export async function saveDeviceToken(token) {
-  if (!token || !state.uid) return;
+  if (!token || !state.uid || !state.repId) return "";
   await setDoc(doc(db, "devices", tokenKey(token)), {
-    uid: state.uid, token, role: "rep", repId: state.repId || "",
+    uid: state.uid, token, role: "rep", repId: state.repId,
     ua: String(navigator.userAgent || "").slice(0, 180), updatedAt: serverTimestamp()
   }, { merge: true });
+  state.push = { ok: true, rid: state.repId, at: Date.now() };
+  return state.repId;
+}
+
+// تسجيل رمز الجهاز تلقائيًا بعد الدخول (بدون ما المندوب يعمل حاجة):
+// يقرأ الرمز الحالي إن كان السماح ممنوحًا ويكتبه في devices بمعرّف المندوب الذي يقرأه العامل
+let syncing = null;
+export async function syncDeviceToken() {
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      if (!state.uid || !state.repId) return "";
+      if (pushPermission() !== "granted") { state.push = { ok: false, rid: state.repId, at: Date.now() }; return ""; }
+      const tk = await existingToken();
+      if (!tk) { state.push = { ok: false, rid: state.repId, at: Date.now() }; return ""; }
+      return await saveDeviceToken(tk);
+    } catch (e) {
+      state.push = { ok: false, rid: state.repId || "", at: Date.now() };
+      return "";
+    } finally { syncing = null; }
+  })();
+  return syncing;
 }
 
 // هوية الشركة

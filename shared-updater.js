@@ -4,7 +4,7 @@
 // ويحدّث الـ Service Worker ويعيد تحميل الصفحة برابط جديد (بدون كاش).
 // لا يلمس سيرفس وركر الإشعارات (push-scope) ولا يحذف اشتراك الإشعارات.
 
-export const APP_BUILD = "1.44";
+export const APP_BUILD = "1.45";
 
 const VURL = "version.json";
 const EVERY = 5 * 60 * 1000;   // فحص دوري

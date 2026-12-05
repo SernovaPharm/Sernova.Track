@@ -1,4 +1,4 @@
-import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken, can } from "./rep-data.js";
+import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken, syncDeviceToken, can } from "./rep-data.js";
 import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu, avatarHtml } from "./rep-views.js";
 import { applyDir, translateTree, dateLoc, t } from "./shared-i18n.js";
 applyDir();
@@ -123,7 +123,12 @@ function openNotifs() {
 function pushBlockHtml() {
   if (!pushConfigured()) return `<small class="text-secondary d-block">${esc(t("الإشعارات غير مفعّلة في هذا الإصدار بعد (مفتاح الإشعارات لم يُضف)"))}</small>`;
   if (!pushSupported()) return `<small class="text-secondary d-block">${esc(t("هذا المتصفح لا يدعم إشعارات الهاتف. افتح الموقع في Chrome، لا داخل تطبيق WebView"))}</small>`;
-  if (pushPermission() === "granted") return `<small class="text-success d-block fw-bold"><i class="bi bi-check-circle-fill ms-1"></i>${esc(t("الإشعارات تعمل على هذا الجهاز"))}</small>`;
+  if (pushPermission() === "granted") {
+    if (state.push && state.push.ok) return `<small class="text-success d-block fw-bold"><i class="bi bi-check-circle-fill ms-1"></i>الإشعارات مربوطة بالسيرفر</small>
+      <small class="text-secondary d-block mt-1">${esc(t("الإشعارات تعمل على هذا الجهاز"))}</small>`;
+    return `<small class="text-warning d-block fw-bold"><i class="bi bi-exclamation-circle-fill ms-1"></i>الإشعارات مفعّلة على الجهاز بس مش مربوطة بالسيرفر</small>
+      <button class="btn btn-soft w-100 mt-2" data-pushsync><i class="bi bi-arrow-repeat ms-1"></i> إعادة الربط</button>`;
+  }
   return `<button class="btn btn-gold w-100" data-push><i class="bi bi-bell ms-1"></i> ${esc(t("تشغيل إشعارات الهاتف"))}</button>
     <small class="text-secondary d-block mt-2">${esc(t("اسمح بالإشعارات ليصلك تنبيه عند وصول رسالة أو اعتماد خطة"))}</small>`;
 }
@@ -131,18 +136,39 @@ function updateNet() { const n = $("#net"); if (n) { n.textContent = navigator.o
 window.addEventListener("online", () => { updateNet(); toast("عاد الاتصال. جاري مزامنة الزيارات", "ok"); });
 window.addEventListener("offline", () => { updateNet(); toast("لا يوجد إنترنت. يمكنك تسجيل الزيارات وستتم مزامنتها لاحقًا", "inf", 5000); });
 window.addEventListener("hashchange", () => { tab = fixTab(); renderView(); window.scrollTo(0, 0); });
+let lastSync = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !signedIn) return;
+  if (Date.now() - lastSync < 60000) return;
+  lastSync = Date.now();
+  syncDeviceToken().then(() => { try { scheduleRender(); } catch (e) {} }).catch(() => {});
+});
 subscribe(scheduleRender);
 subscribe(updateBell);
 
 tab = fixTab();
 watchAuth(
-  async () => { await initBranding(); signedIn = true; renderShell(); setTimeout(() => { try { const n = overdueItems().length; if (n) toast("تنبيه: يوجد زيارة فائتة", "err", 7000); } catch (e) {} }, 2500); },
+  async () => {
+    await initBranding(); signedIn = true; renderShell();
+    // تسجيل رمز الجهاز تلقائيًا: العامل يقرأ devices حيث repId == معرّف المندوب
+    syncDeviceToken().then(() => { try { scheduleRender(); } catch (e) {} }).catch(() => {});
+    setTimeout(() => { try { const n = overdueItems().length; if (n) toast("تنبيه: يوجد زيارة فائتة", "err", 7000); } catch (e) {} }, 2500);
+  },
   () => { signedIn = false; renderLogin(); },
   e => { signedIn = false; renderLogin(authErrorText(e)); }
 );
 
 // زر تبديل المظهر (داكن/فاتح) في الشريط العلوي وشاشة الدخول
 document.addEventListener("click", e => {
+  const ps = e.target.closest("[data-pushsync]");
+  if (ps) {
+    ps.disabled = true;
+    syncDeviceToken().then(rid => {
+      if (rid) { toast("تم ربط الإشعارات بالسيرفر", "ok"); openNotifs(); }
+      else { toast("لسه مش مربوطة. اتأكد إن الإشعارات مسموحة في المتصفح وحاول تاني", "err", 5000); ps.disabled = false; }
+    }).catch(() => { toast("تعذر الربط", "err"); ps.disabled = false; });
+    return;
+  }
   const pb = e.target.closest("[data-push]");
   if (pb) {
     pb.disabled = true;
