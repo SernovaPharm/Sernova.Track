@@ -1,5 +1,5 @@
 import { dateLoc } from "./shared-i18n.js";
-import { state, visitsRange, plansRange } from "./dash-data.js";
+import { state, visitsRange, plansRange, can } from "./dash-data.js";
 import { plannedIn, doneKeySet, isDone, dateRange, summarize, byRep } from "./dash-analytics.js";
 import { $, dataTable, exportXlsx, skeleton, empty } from "./dash-ui.js";
 import { esc, fmtShortDate, fmtTime, fmtDist, weekStartOf, addDays, pct, toDate, S } from "./shared-utils.js";
@@ -11,6 +11,9 @@ const TYPES = {
   mismatch: "تقرير الزيارات غير المطابقة", late: "تقرير الزيارات المتأخرة", doctors: "تقرير الأطباء الذين تمت زيارتهم", plan: "تقرير مقارنة المخطط والمنفذ"
 };
 const st = { type: "daily", date: today(), rep: "", area: "" };
+// التقارير المسموحة لهذا المستخدم من شاشة الصلاحيات
+const allowedTypes = () => Object.keys(TYPES).filter((k) => can("reports", k));
+const typesNow = () => { const L = allowedTypes(); return L.length ? L : Object.keys(TYPES); };
 
 function range() {
   const d = st.date;
@@ -69,9 +72,10 @@ export default {
   async render(host) {
     if (!isReady("reps", "doctors")) { host.innerHTML = skeleton(2); return; }
     if (host.dataset.built === "1" && host.querySelector("#rp-out")) return; // لا نعيد رسم التقرير مع كل تحديث للبيانات
+    if (!typesNow().includes(st.type)) st.type = typesNow()[0];
     host.dataset.built = "1";
     host.innerHTML = `<div class="card-x"><div class="filters">
-      <div style="flex:2"><label>نوع التقرير</label><select id="rp-t" class="form-select">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${st.type === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      <div style="flex:2"><label>نوع التقرير</label><select id="rp-t" class="form-select">${typesNow().map((k) => `<option value="${k}" ${st.type === k ? "selected" : ""}>${TYPES[k]}</option>`).join("")}</select></div>
       <div><label>التاريخ</label><input type="date" id="rp-d" class="form-control" value="${st.date}"></div>
       <div><label>المندوب</label><select id="rp-r" class="form-select"><option value="">الكل</option>${repsList().map(r => `<option value="${r.id}" ${st.rep === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
       <div><label>المنطقة</label><select id="rp-a" class="form-select"><option value="">الكل</option>${areasList().map(a => `<option ${st.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
@@ -85,11 +89,11 @@ export default {
       try {
         const rep = await build();
         out.innerHTML = `<div class="card-x"><div class="d-flex justify-content-between align-items-center mb-3"><h6 class="mb-0">${TYPES[st.type]} <small class="text-secondary">(${rep.from} إلى ${rep.to})</small></h6>
-          <div class="d-flex gap-2 no-print"><button class="btn btn-soft" id="rp-print"><i class="bi bi-printer ms-1"></i> طباعة A4</button><button class="btn btn-navy" id="rp-x"><i class="bi bi-file-earmark-excel ms-1"></i> تصدير Excel</button></div></div>
+          <div class="d-flex gap-2 no-print">${can("actions", "print") ? `<button class="btn btn-soft" id="rp-print"><i class="bi bi-printer ms-1"></i> طباعة A4</button>` : ""}${can("actions", "export") ? `<button class="btn btn-navy" id="rp-x"><i class="bi bi-file-earmark-excel ms-1"></i> تصدير Excel</button>` : ""}</div></div>
           ${rep.parts.map((p, i) => `<h6 class="mt-3">${p.name} <span class="badge-soft b-navy">${p.rows.length}</span></h6><div id="rp-p${i}"></div>`).join("")}</div>`;
         rep.parts.forEach((p, i) => dataTable($("#rp-p" + i, out), p.headers.map((h, c) => ({ t: h, render: r => esc(r[c] ?? ""), val: r => r[c] })), p.rows, { pageSize: 30 }));
-        $("#rp-x", out).onclick = () => exportXlsx(`${TYPES[st.type]}-${rep.from}.xlsx`, rep.parts);
-        $("#rp-print", out).onclick = () => printReport(TYPES[st.type], rep);
+        const xb = $("#rp-x", out); if (xb) xb.onclick = () => exportXlsx(`${TYPES[st.type]}-${rep.from}.xlsx`, rep.parts);
+        const pb = $("#rp-print", out); if (pb) pb.onclick = () => printReport(TYPES[st.type], rep);
       } catch (e) { out.innerHTML = `<div class="alert alert-danger">تعذر تجهيز التقرير: ${esc(e.message)}</div>`; }
     };
   }

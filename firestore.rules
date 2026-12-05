@@ -156,6 +156,17 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isFull());
     }
 
+    // مصفوفة الصلاحيات: يعدّلها المدير العام فقط، ويقرأ كل مستخدم صلاحياته هو
+    // (المستخدم بلا مستند هنا = كل الصلاحيات مفتوحة، فلا يتأثر أحد حتى تبدأ التقييد)
+    match /perms/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isFull());
+      allow list: if isFull();
+      allow create, update: if isFull()
+        && request.resource.data.get('areas', []) is list
+        && request.resource.data.get('areas', []).size() <= 200;
+      allow delete: if isFull();
+    }
+
     // صندوق الإرسال: المدير أو مشرف الفريق يضع طلب إشعار، والعامل (مفتاح خدمة) يقرأه ويرسله
     match /outbox/{id} {
       allow read: if isFull();

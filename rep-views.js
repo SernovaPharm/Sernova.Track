@@ -1,4 +1,4 @@
-import { state, subscribe, getPlan, savePlan, saveDoctor, removeDoctor, importMyDoctors, saveVisit, overdueItems, todayItems, visitedSet, changePin, logout, authErrorText, savePhoto } from "./rep-data.js";
+import { state, subscribe, getPlan, savePlan, saveDoctor, removeDoctor, importMyDoctors, saveVisit, overdueItems, todayItems, visitedSet, changePin, logout, authErrorText, savePhoto, can, areaAllowed } from "./rep-data.js";
 import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
 import { langSegHtml, bindLangSeg } from "./shared-i18n.js";
 import { getInstallEvent, clearInstallEvent } from "./rep-install.js";
@@ -54,10 +54,10 @@ export function viewToday(el) {
         <div><div class="fw-bold" style="color:var(--title)">${esc(fmtDate(today))}</div><small class="text-secondary">${esc(state.rep.name)}</small></div>
         <span class="badge-soft b-navy">${p}% إنجاز</span>
       </div>
-      <div class="rep-tools no-print">
-        <button class="btn btn-soft btn-sm" id="t-print"><i class="bi bi-printer ms-1"></i> طباعة / PDF</button>
-        <button class="btn btn-soft btn-sm" id="t-xls"><i class="bi bi-file-earmark-excel ms-1"></i> Excel</button>
-      </div>
+      ${(can("actions", "print") || can("actions", "export")) ? `<div class="rep-tools no-print">
+        ${can("actions", "print") ? `<button class="btn btn-soft btn-sm" id="t-print"><i class="bi bi-printer ms-1"></i> طباعة / PDF</button>` : ""}
+        ${can("actions", "export") ? `<button class="btn btn-soft btn-sm" id="t-xls"><i class="bi bi-file-earmark-excel ms-1"></i> Excel</button>` : ""}
+      </div>` : ""}
       <div class="progress mb-3"><div class="progress-bar" style="width:${p}%"></div></div>
       <div class="stat">
         <div><b>${items.length}</b><span>مخططة</span></div>
@@ -66,7 +66,7 @@ export function viewToday(el) {
       </div>
       ${planNote ? `<div class="warn-dup mt-3 d-block text-center p-2">${planNote} <a href="#plan" class="fw-bold">فتح التخطيط</a></div>` : ""}
     </div>
-    <button class="btn btn-gold w-100 mb-3" id="btn-unplanned"><i class="bi bi-plus-circle ms-1"></i> تسجيل زيارة غير مخططة</button>
+    ${can("actions", "unplanned") ? `<button class="btn btn-gold w-100 mb-3" id="btn-unplanned"><i class="bi bi-plus-circle ms-1"></i> تسجيل زيارة غير مخططة</button>` : ""}
     ${late.length ? `<div class="pcard late-box"><h6><i class="bi bi-exclamation-octagon text-danger ms-1"></i>زيارات متأخرة (${late.length})</h6>
       ${late.map(it => itemRow(it, false, true)).join("")}</div>` : ""}
     <div class="pcard"><h6>زيارات اليوم</h6>
@@ -74,7 +74,7 @@ export function viewToday(el) {
     </div>
     ${(unplannedToday.length + lateToday.length) ? `<div class="pcard"><h6>زيارات أخرى سجلتها اليوم (${unplannedToday.length + lateToday.length})</h6>
       ${[...unplannedToday, ...lateToday].map(v => `<div class="vitem done"><div class="av"><i class="bi bi-check2-circle"></i></div><div class="t"><b>${esc(v.doctorName)}</b><small>${esc(v.area)} · ${VISIT_KIND[v.kind]}${v.visitType === "double" ? " · مزدوجة مع " + esc(v.withManager) : ""} · ${fmtTime(v.deviceTime)}</small></div>${locBadge(v)}</div>`).join("")}</div>` : ""}`;
-  $("#btn-unplanned", el).onclick = () => pickDoctorSheet(d => openVisitSheet(d, "unplanned", null));
+  const ub = $("#btn-unplanned", el); if (ub) ub.onclick = () => pickDoctorSheet(d => openVisitSheet(d, "unplanned", null));
   // طباعة / تصدير يوم المندوب
   const todayParts = () => {
     const rec = state.visits.filter(v => v.dayKey === today).sort((a, b) => (a.deviceTime || "").localeCompare(b.deviceTime || ""));
@@ -85,8 +85,8 @@ export function viewToday(el) {
         rows: items.map(it => [it.doctorName, it.specialty || "", it.area || "", done.has(it.dayKey + "|" + it.doctorId) ? "تمت" : "لم تتم"]) }
     ];
   };
-  $("#t-print", el).onclick = () => printReport({ title: "يوم المندوب", sub: `${state.rep.name} · ${fmtDate(today)}`, meta: [`${totalDone} زيارة مسجلة`, `إنجاز الخطة ${p}%`], parts: todayParts(), brand: state.branding });
-  $("#t-xls", el).onclick = () => exportParts({ filename: `يومي-${today}.xlsx`, parts: todayParts() });
+  const tpb = $("#t-print", el); if (tpb) tpb.onclick = () => printReport({ title: "يوم المندوب", sub: `${state.rep.name} · ${fmtDate(today)}`, meta: [`${totalDone} زيارة مسجلة`, `إنجاز الخطة ${p}%`], parts: todayParts(), brand: state.branding });
+  const txb = $("#t-xls", el); if (txb) txb.onclick = () => exportParts({ filename: `يومي-${today}.xlsx`, parts: todayParts() });
   el.onclick = e => {
     const b = e.target.closest("[data-visit]"); if (!b) return;
     const doc = state.doctors.get(b.dataset.doc);
@@ -104,7 +104,7 @@ function itemRow(it, isDone, late) {
 
 /* ============ اختيار طبيب (للزيارة غير المخططة / الخطة) ============ */
 function pickDoctorSheet(onPick, { title = "اختر الطبيب", exclude = new Set(), marks = {} } = {}) {
-  const areas = [...new Set([...state.doctors.values()].map(d => S(d.area)).filter(Boolean))].sort();
+  const areas = [...new Set([...state.doctors.values()].map(d => S(d.area)).filter(Boolean))].filter(a => areaAllowed(a)).sort();
   openSheet(`<h5 class="fw-bold mb-3" style="color:var(--title)">${title}</h5>
     <div class="row g-2 mb-2"><div class="col-8"><input id="pk-q" class="form-control" placeholder="بحث بالاسم..."></div>
     <div class="col-4"><select id="pk-a" class="form-select"><option value="">كل المناطق</option>${areas.map(a => `<option>${esc(a)}</option>`).join("")}</select></div></div>
@@ -286,10 +286,10 @@ const dv = { q: "" };
 export function viewDoctors(el) {
   if (!state.ready.d) { el.innerHTML = skeleton(5); return; }
   el.innerHTML = `<div class="pcard"><div class="d-flex gap-2 mb-3"><input id="dq" class="form-control" placeholder="بحث بالاسم أو المنطقة..." value="${esc(dv.q)}">
-    <button class="btn btn-gold" id="d-add" style="white-space:nowrap"><i class="bi bi-plus-lg"></i> طبيب</button>
-    <button class="btn btn-soft" id="d-imp" style="white-space:nowrap" title="استيراد من إكسل"><i class="bi bi-file-earmark-arrow-up"></i></button>
-    <button class="btn btn-soft no-print" id="d-print" style="white-space:nowrap" title="طباعة / PDF"><i class="bi bi-printer"></i></button>
-    <button class="btn btn-soft no-print" id="d-xls" style="white-space:nowrap" title="تصدير Excel"><i class="bi bi-file-earmark-excel"></i></button></div><div id="dlist"></div></div>`;
+    ${can("actions", "addDoctor") ? `<button class="btn btn-gold" id="d-add" style="white-space:nowrap"><i class="bi bi-plus-lg"></i> طبيب</button>
+    <button class="btn btn-soft" id="d-imp" style="white-space:nowrap" title="استيراد من إكسل"><i class="bi bi-file-earmark-arrow-up"></i></button>` : ""}
+    ${can("actions", "print") ? `<button class="btn btn-soft no-print" id="d-print" style="white-space:nowrap" title="طباعة / PDF"><i class="bi bi-printer"></i></button>` : ""}
+    ${can("actions", "export") ? `<button class="btn btn-soft no-print" id="d-xls" style="white-space:nowrap" title="تصدير Excel"><i class="bi bi-file-earmark-excel"></i></button>` : ""}</div><div id="dlist"></div></div>`;
   const draw = () => {
     const q = normText(dv.q);
     const L = [...state.doctors.values()].filter(d => !q || normText(d.name).includes(q) || normText(d.area).includes(q)).sort((a, b) => S(a.name).localeCompare(S(b.name), "ar"));
@@ -300,12 +300,12 @@ export function viewDoctors(el) {
   };
   draw();
   $("#dq", el).oninput = e => { dv.q = e.target.value; draw(); };
-  $("#d-add", el).onclick = () => doctorForm(null);
-  $("#d-imp", el).onclick = importForm;
+  const dab = $("#d-add", el); if (dab) dab.onclick = () => doctorForm(null);
+  const dib = $("#d-imp", el); if (dib) dib.onclick = importForm;
   const dPart = () => ({ name: "أطبائي", headers: ["الطبيب", "التخصص", "المنطقة", "الهاتف", "العنوان", "الموقع المرجعي"],
     rows: (el._L || []).map(d => [d.name, d.specialty || "", d.area || "", d.phone || "", d.address || "", d.refLocation ? "مسجل" : "لم يُسجل"]) });
-  $("#d-print", el).onclick = () => printReport({ title: "أطبائي", sub: `${state.rep.name} · ${(el._L || []).length} طبيب`, meta: [dv.q ? `بحث: ${dv.q}` : "كل الأطباء"], parts: [dPart()], brand: state.branding });
-  $("#d-xls", el).onclick = () => exportParts({ filename: `أطبائي-${dayKeyOf()}.xlsx`, parts: [dPart()] });
+  const dpb = $("#d-print", el); if (dpb) dpb.onclick = () => printReport({ title: "أطبائي", sub: `${state.rep.name} · ${(el._L || []).length} طبيب`, meta: [dv.q ? `بحث: ${dv.q}` : "كل الأطباء"], parts: [dPart()], brand: state.branding });
+  const dxb = $("#d-xls", el); if (dxb) dxb.onclick = () => exportParts({ filename: `أطبائي-${dayKeyOf()}.xlsx`, parts: [dPart()] });
   $("#dlist", el).addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) doctorForm(state.doctors.get(b.dataset.id)); });
 }
 function loadSheetJS() {

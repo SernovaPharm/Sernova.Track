@@ -7,13 +7,18 @@ import {
 import { drName, stripDr, drDays, normCode, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey } from "./shared-utils.js";
 import { MATCH_RADIUS_M } from "./shared-constants.js";
 import { guardAction } from "./shared-updater.js";
+import { can as canPerm, areaOk as areaOkPerm } from "./shared-perms.js";
 
-export const state = { uid: null, repId: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], managers: [], listeners: [], ready: { d: false, p: false, v: false } };
+export const state = { uid: null, repId: null, perms: null, branding: { name: 'PharmaTrack', logo: '' }, rep: null, doctors: new Map(), plans: new Map(), visits: [], products: [], notifs: [], managers: [], listeners: [], ready: { d: false, p: false, v: false } };
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 // كتابة سريعة: الواجهة تتحدّث فورًا من الذاكرة المحلية، والأخطاء الحقيقية (صلاحيات) ما زالت تظهر
 const fast = (p, ms = 1200) => Promise.race([p, new Promise(r => setTimeout(() => r("queued"), ms))]);
 function notify() { subs.forEach(f => f()); }
+
+/* ---------- الصلاحيات ---------- */
+export const can = (g, k) => canPerm(state.perms, g, k);
+export const areaAllowed = (a) => areaOkPerm(state.perms, a);
 
 /* ---------- الدخول ---------- */
 export async function login(code, pin) {
@@ -62,6 +67,12 @@ export function setKickHandler(f) { onKicked = f; }
 function startListeners() {
   stopListeners();
   const rid = state.repId, opt = { includeMetadataChanges: true };
+  // صلاحيات هذا المندوب من شاشة الأدمن: تتحدث لحظيًا بدون إعادة تسجيل دخول
+  state.listeners.push(onSnapshot(doc(db, "perms", state.uid), s => {
+    state.perms = s.exists() ? s.data() : null;
+    try { window.dispatchEvent(new CustomEvent("pt-perms")); } catch (e) {}
+    notify();
+  }, e => { state.perms = null; }));
   const fail = k => e => { console.error(k, e); state.ready[k] = true; notify(); };
   // لو المدير حذف حساب المندوب: يخرج تلقائيًا من التطبيق
   let kicked = false;
@@ -104,6 +115,7 @@ export async function markNotifsRead() {
   await b.commit().catch(() => {});
 }
 function stopListeners() {
+  state.perms = null;
   state.listeners.forEach(u => u()); state.listeners = [];
   state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.products = []; state.notifs = []; state.managers = []; state.ready = { d: false, p: false, v: false };
 }

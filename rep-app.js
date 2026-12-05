@@ -1,4 +1,4 @@
-import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken } from "./rep-data.js";
+import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken, can } from "./rep-data.js";
 import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu, avatarHtml } from "./rep-views.js";
 import { applyDir, translateTree, dateLoc, t } from "./shared-i18n.js";
 applyDir();
@@ -12,6 +12,16 @@ import { pushSupported, pushConfigured, pushPermission, enablePush, existingToke
 import { initUpdate } from "./shared-updater.js";
 
 const TABS = [["today", "اليوم", "bi-house-door", viewToday], ["plan", "الخطة", "bi-calendar-week", viewPlan], ["doctors", "الأطباء", "bi-people", viewDoctors], ["history", "السجل", "bi-clock-history", viewHistory]];
+// التابات المسموحة لهذا المندوب من شاشة الصلاحيات (تاب محجوب لا يظهر ولا يُفتح حتى بالرابط)
+const tabsNow = () => TABS.filter(t => can("tabs", t[0]));
+const firstTab = () => (tabsNow()[0] || TABS[0])[0];
+function fixTab() {
+  const want = (location.hash || "#" + firstTab()).slice(1);
+  if (can("tabs", want)) return want;
+  const f = firstTab();
+  if (location.hash !== "#" + f) location.hash = "#" + f;
+  return f;
+}
 let tab = "today", signedIn = false;
 
 // تحديث فوري: نسجّل الـ Service Worker (للتشغيل بدون إنترنت)، وupdater.js يفحص النسخة المنشورة
@@ -19,6 +29,16 @@ let tab = "today", signedIn = false;
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 initUpdate();
 window.addEventListener("pt-error", e => toast(e.detail, "err", 6000));
+// تغيّرت صلاحياتي من لوحة المدير: نعيد بناء التابات فورًا بدون إعادة تسجيل دخول
+let lastPermsJ = "";
+window.addEventListener("pt-perms", () => {
+  const j = JSON.stringify(state.perms || null);
+  if (j === lastPermsJ) return;
+  lastPermsJ = j;
+  if (!signedIn) return;
+  renderShell();
+  toast("تم تحديث صلاحياتك", "inf", 3000);
+});
 
 function renderLogin(err = "") {
   const mark = brandMark(state.branding, "logo brand-img") || `<div class="logo">PT</div>`;
@@ -44,7 +64,7 @@ function renderShell() {
       <button class="iconbtn bell" id="bell"><i class="bi bi-bell"></i><span class="nbadge" id="nbadge" hidden>0</span></button>
       <button class="iconbtn" id="menu"><i class="bi bi-list"></i></button></div></div></div>
     <div class="content" id="view"></div>
-    <nav class="bnav">${TABS.map(t => `<button data-t="${t[0]}"><i class="bi ${t[2]}"></i>${t[1]}</button>`).join("")}</nav>`;
+    <nav class="bnav">${tabsNow().map(t => `<button data-t="${t[0]}"><i class="bi ${t[2]}"></i>${t[1]}</button>`).join("")}</nav>`;
   $("#menu").onclick = openMenu;
   $("#bell").onclick = openNotifs; updateBell();
   $$(".bnav button").forEach(b => b.onclick = () => { location.hash = b.dataset.t; });
@@ -53,6 +73,7 @@ function renderShell() {
 }
 function renderView() {
   if (!signedIn) return;
+  tab = fixTab();
   const t = TABS.find(x => x[0] === tab) || TABS[0];
   $$(".bnav button").forEach(b => b.classList.toggle("active", b.dataset.t === t[0]));
   const v = $("#view"); if (!v) return;
@@ -107,11 +128,11 @@ function pushBlockHtml() {
 function updateNet() { const n = $("#net"); if (n) { n.textContent = navigator.onLine ? "متصل" : "غير متصل"; n.classList.toggle("off", !navigator.onLine); } }
 window.addEventListener("online", () => { updateNet(); toast("عاد الاتصال. جاري مزامنة الزيارات", "ok"); });
 window.addEventListener("offline", () => { updateNet(); toast("لا يوجد إنترنت. يمكنك تسجيل الزيارات وستتم مزامنتها لاحقًا", "inf", 5000); });
-window.addEventListener("hashchange", () => { tab = (location.hash || "#today").slice(1); renderView(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => { tab = fixTab(); renderView(); window.scrollTo(0, 0); });
 subscribe(scheduleRender);
 subscribe(updateBell);
 
-tab = (location.hash || "#today").slice(1);
+tab = fixTab();
 watchAuth(
   async () => { await initBranding(); signedIn = true; renderShell(); setTimeout(() => { try { const n = overdueItems().length; if (n) toast("تنبيه: يوجد زيارة فائتة", "err", 7000); } catch (e) {} }, 2500); },
   () => { signedIn = false; renderLogin(); },

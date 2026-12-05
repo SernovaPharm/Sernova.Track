@@ -2,7 +2,7 @@ import { initUpdate } from "./shared-updater.js";
 import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
 import { applyDir, translateTree, langSegHtml, bindLangSeg, dateLoc } from "./shared-i18n.js";
 applyDir();
-import { watchAuth, login, logout, errText, state, subscribe, initBranding } from "./dash-data.js";
+import { watchAuth, login, logout, errText, state, subscribe, initBranding, can } from "./dash-data.js";
 import { $, $$, toast } from "./dash-ui.js";
 import { esc } from "./shared-utils.js";
 import { brandMark } from "./shared-branding.js";
@@ -17,17 +17,22 @@ import settings from "./dash-page-settings.js";
 import repPage from "./dash-page-rep.js";
 import repNew from "./dash-page-repnew.js";
 import managers from "./dash-page-managers.js";
+import permsPage from "./dash-page-perms.js";
 import { openPushPanel, initPush } from "./dash-pushui.js";
 
 const PAGES = {
   overview: [overview, "bi-speedometer2"], reps: [reps, "bi-people"], managers: [managers, "bi-diagram-3"], doctors: [doctors, "bi-person-vcard"], plans: [plans, "bi-calendar-week"],
-  visits: [visits, "bi-clipboard2-check"], map: [map, "bi-map"], reports: [reports, "bi-file-earmark-bar-graph"], settings: [settings, "bi-gear"]
+  visits: [visits, "bi-clipboard2-check"], map: [map, "bi-map"], reports: [reports, "bi-file-earmark-bar-graph"], settings: [settings, "bi-gear"],
+  perms: [permsPage, "bi-shield-lock"]
 };
 // المشرف (مدير الفريق) لا يرى إدارة المناديب والمشرفين والإعدادات
-const ADMIN_ONLY = new Set(["reps", "managers", "settings", "rep", "rep-new"]);
+const ADMIN_ONLY = new Set(["reps", "managers", "settings", "rep", "rep-new", "perms"]);
 const isSup = () => state.me?.role === "supervisor";
 const HIDDEN = { rep: [repPage, "reps"], "rep-new": [repNew, "reps"] };
-let lastRaw = "", current = "overview", signedIn = false, timer = null, active = null, watch = null;
+let lastRaw = "", current = "overview", signedIn = false, timer = null, active = null, watch = null, lastPerms = "";
+// هل تظهر هذه الصفحة لهذا المستخدم؟ (المشرف لا يرى صفحات الإدارة العامة، والصلاحيات تحجب الباقي)
+const canPage = (k) => (!isSup() || !ADMIN_ONLY.has(k)) && can("pages", k);
+const firstAllowed = () => Object.keys(PAGES).find((k) => canPage(k)) || "overview";
 
 function renderLogin(err = "") {
   const mark = brandMark(state.branding, "login-logo login-logo-img mx-auto mb-3") || `<div class="login-logo mx-auto mb-3">PT</div>`;
@@ -48,7 +53,7 @@ function renderLogin(err = "") {
 function renderShell() {
   const smark = brandMark(state.branding, "logo brand-img") || `<div class="logo">PT</div>`;
   $("#app").innerHTML = `<aside class="side" id="side"><div class="brand" id="side-brand">${smark}${esc(state.branding.name)}</div>
-    <nav>${Object.entries(PAGES).filter(([k]) => !isSup() || !ADMIN_ONLY.has(k)).map(([k, [p, ic]]) => `<a class="nl" href="#/${k}" data-k="${k}"><i class="bi ${ic}"></i>${p.title}</a>`).join("")}</nav>
+    <nav>${Object.entries(PAGES).filter(([k]) => canPage(k)).map(([k, [p, ic]]) => `<a class="nl" href="#/${k}" data-k="${k}"><i class="bi ${ic}"></i>${p.title}</a>`).join("")}</nav>
     <div class="foot">${themeSegHtml()}${langSegHtml()}<div class="small mb-2 text-truncate">${esc(state.me.email)}</div><button class="btn btn-soft w-100 btn-sm" id="out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button></div></aside>
     <div class="backdrop" id="bd"></div>
     <div class="main"><div class="tb"><button class="btn btn-soft d-lg-none" id="burger"><i class="bi bi-list"></i></button><h4 id="ttl"></h4><div class="tb-sp"></div><button class="btn btn-soft me-2" id="bell" title="إشعارات الهاتف"><i class="bi bi-bell"></i></button><span class="tb-date"><i class="bi bi-calendar3 ms-1"></i>${esc(new Date().toLocaleDateString(dateLoc(), { weekday: "long", day: "numeric", month: "long" }))}</span></div><div class="page" id="page"></div></div>`;
@@ -58,6 +63,7 @@ function renderShell() {
   translateTree($("#app"));
   $("#bell").onclick = openPushPanel;
   initPush();
+  lastPerms = JSON.stringify(state.perms || null);
   $("#burger").onclick = () => { $("#side").classList.add("open"); $("#bd").classList.add("show"); };
   $("#bd").onclick = closeSide;
   $$(".nl").forEach(a => a.onclick = closeSide);
@@ -66,8 +72,9 @@ function renderShell() {
 function closeSide() { $("#side")?.classList.remove("open"); $("#bd")?.classList.remove("show"); }
 function go() {
   if (!signedIn) return;
-  let raw = location.hash.replace("#/", "") || "overview";
-  if (isSup() && ADMIN_ONLY.has(raw.split("/")[0])) { raw = "overview"; location.hash = "#/overview"; }
+  let raw = location.hash.replace("#/", "") || firstAllowed();
+  // صفحة ممنوعة (بصلاحية أو بدور): نرجع لأول صفحة مسموحة — لا تُفتح حتى بالرابط
+  if (!canPage(raw.split("/")[0]) && !HIDDEN[raw.split("/")[0]]) { raw = firstAllowed(); location.hash = "#/" + raw; }
   const [k0, arg] = raw.split("/");
   const entry = PAGES[k0] || HIDDEN[k0]; const k = entry ? k0 : "overview"; current = PAGES[k] ? k : (HIDDEN[k] ? HIDDEN[k][1] : "overview");
   const [page] = entry || PAGES.overview;
@@ -93,6 +100,14 @@ function showHealth() {
   const hint = errs.some(([, c]) => String(c).includes("permission")) ? "السبب غالبًا قواعد Firestore أو مستند المدير: تأكد أنك نشرت ملف firestore.rules كاملًا، وأن مستند profiles الخاص بالمدير موجود وقيمة الحقل role فيه هي manager بالضبط (حروف إنجليزية صغيرة، بدون مسافات)." : "تأكد من الإنترنت ثم أعد تحميل الصفحة.";
   pg.insertAdjacentHTML("afterbegin", `<div class="alert alert-danger" id="health"><b>تعذر تحميل بعض البيانات:</b> ${errs.map(([k, c]) => `${esc(k)} (${esc(String(c))})`).join("، ")}<br><small>${hint}</small></div>`);
 }
+// تغيّر الصلاحيات لحظيًا: نعيد بناء القائمة والصفحة بدون إعادة تسجيل دخول
+window.addEventListener("pt-perms", () => {
+  const j = JSON.stringify(state.perms || null);
+  if (j === lastPerms || !signedIn) return;
+  lastPerms = j;
+  renderShell();
+  toast("تم تحديث صلاحياتك", "inf", 3000);
+});
 window.addEventListener("pt-theme", () => { try { if (typeof go === "function" && document.querySelector("#page")) go(); } catch (e) {} });
 window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
 // تحديث حي للصفحة عند وصول بيانات جديدة (بدون إزعاج أثناء الكتابة)

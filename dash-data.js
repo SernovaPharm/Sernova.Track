@@ -7,8 +7,9 @@ import {
 import { drName, stripDr, drDays, normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems, S, validDayKey } from "./shared-utils.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 import { guardAction } from "./shared-updater.js";
+import { can as canPerm, areaOk as areaOkPerm, areaList as areaListPerm } from "./shared-perms.js";
 
-export const state = { uid: null, me: null, branding: { name: 'PharmaTrack', logo: '' }, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], products: new Map(), ready: {}, cacheFrom: null, unsubs: [], errors: {} };
+export const state = { uid: null, me: null, perms: null, branding: { name: 'PharmaTrack', logo: '' }, reps: new Map(), doctors: new Map(), plans: new Map(), visits: [], products: new Map(), ready: {}, cacheFrom: null, unsubs: [], errors: {} };
 
 // توحيد الوثائق القديمة/الناقصة حتى لا يكسر حقل مفقود العرض
 const normRep = (id, x) => ({ id, ...x, name: S(x.name), code: S(x.code), area: S(x.area), phone: S(x.phone), email: S(x.email), status: S(x.status) });
@@ -30,6 +31,11 @@ export function errText(e) {
   if (c.includes("network")) return "لا يوجد اتصال بالإنترنت";
   return e.message || "حدث خطأ غير متوقع";
 }
+
+/* ---------- الصلاحيات ---------- */
+export const can = (g, k) => canPerm(state.perms, g, k);
+export const areaAllowed = (a) => areaOkPerm(state.perms, a);
+export const areasAllowed = () => areaListPerm(state.perms);
 
 /* ---------- الدخول ---------- */
 export const login = (email, pass) => signInWithEmailAndPassword(auth, email.trim(), pass);
@@ -64,11 +70,17 @@ function start() {
   state.unsubs.push(onSnapshot(sup ? query(collection(db, "doctors"), where("managerId", "==", myUid)) : collection(db, "doctors"), s => { state.doctors = new Map(s.docs.map(d => [d.id, normDoc(d.id, d.data())])); mark("doctors"); }, err("doctors")));
   state.unsubs.push(onSnapshot(sup ? query(collection(db, "plans"), where("managerId", "==", myUid)) : query(collection(db, "plans"), where("weekStart", ">=", addDays(today, -70))), s => { state.plans = new Map(s.docs.map(d => [d.id, normPlan(d.id, d.data())])); mark("plans"); }, err("plans")));
   state.unsubs.push(onSnapshot(collection(db, "products"), s => { state.products = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data() }])); notify(); }, err("products")));
+  // صلاحيات المستخدم الحالي: تتحدث لحظيًا من غير إعادة تسجيل دخول
+  state.unsubs.push(onSnapshot(doc(db, "perms", myUid), s => {
+    state.perms = s.exists() ? s.data() : null;
+    try { window.dispatchEvent(new CustomEvent("pt-perms")); } catch (e) {}
+    notify();
+  }, e => { console.warn("perms", e); state.perms = null; }));
   state.unsubs.push(onSnapshot(sup ? query(collection(db, "visits"), where("managerId", "==", myUid)) : query(collection(db, "visits"), where("dayKey", ">=", state.cacheFrom)), s => {
     state.visits = s.docs.map(d => normVisit(d.id, d.data())).sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || "")); mark("visits");
   }, err("visits")));
 }
-function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.ready = {}; state.errors = {}; state.reps = new Map(); state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.products = new Map(); }
+function stop() { state.unsubs.forEach(u => u()); state.unsubs = []; state.perms = null; state.ready = {}; state.errors = {}; state.reps = new Map(); state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.products = new Map(); }
 
 // زيارات فترة أقدم من الكاش
 export async function visitsRange(from, to) {
@@ -308,6 +320,22 @@ export async function sendNote(repId, text) {
   await setDoc(doc(collection(db, "notifs")), { repId, managerId: state.me?.role === "supervisor" ? state.uid : "", text: t, kind: "note", read: false, serverTime: serverTimestamp() });
   await pushOut(repId, "رسالة من المدير", t, "note");
   log("send_note", { repId });
+}
+
+/* ---------- الصلاحيات (شاشة الأدمن) ---------- */
+export async function listPerms() {
+  const s = await getDocs(collection(db, "perms"));
+  return new Map(s.docs.map((d) => [d.id, d.data()]));
+}
+export async function savePerms(uid, data) {
+  if (!uid) throw new Error("اختر مستخدمًا أولًا");
+  await setDoc(doc(db, "perms", uid), { ...data, updatedAt: serverTimestamp(), updatedBy: state.uid }, { merge: true });
+  log("save_perms", { uid });
+}
+export async function clearPerms(uid) {
+  if (!uid) throw new Error("اختر مستخدمًا أولًا");
+  await deleteDoc(doc(db, "perms", uid));
+  log("clear_perms", { uid });
 }
 
 /* ---------- المنتجات ---------- */
