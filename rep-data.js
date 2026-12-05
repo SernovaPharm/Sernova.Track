@@ -4,7 +4,7 @@ import {
   collection, doc, getDoc, setDoc, query, where, onSnapshot, writeBatch, serverTimestamp, deleteDoc, updateDoc,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword, reauthenticateWithCredential, EmailAuthProvider
 } from "./shared-fb.js";
-import { drName, stripDr, drDays, normCode, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey } from "./shared-utils.js";
+import { drName, stripDr, drDays, normCode, repEmail, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey, serverDayKey } from "./shared-utils.js";
 import { MATCH_RADIUS_M } from "./shared-constants.js";
 import { guardAction } from "./shared-updater.js";
 import { can as canPerm, areaOk as areaOkPerm } from "./shared-perms.js";
@@ -22,13 +22,45 @@ export const can = (g, k) => canPerm(state.perms, g, k);
 export const areaAllowed = (a) => areaOkPerm(state.perms, a);
 
 /* ---------- الدخول ---------- */
+// قفل مؤقت بعد المحاولات الغلط (حماية إضافية فوق حد Firebase نفسه)
+const LKEY = c => "pt-lock-" + c;
+const lockState = c => { try { return JSON.parse(localStorage.getItem(LKEY(c)) || '{"n":0,"until":0}'); } catch (e) { return { n: 0, until: 0 }; } };
+function lockCheck(c) {
+  const s = lockState(c);
+  if (s.until && Date.now() < s.until) {
+    const m = Math.max(1, Math.ceil((s.until - Date.now()) / 60000));
+    throw new Error(`محاولات كثيرة غلط. جرّب تاني بعد ${m} ${m === 1 ? 'دقيقة' : 'دقايق'}`);
+  }
+}
+function lockFail(c) {
+  const s = lockState(c); s.n = (s.n || 0) + 1;
+  if (s.n >= 5) s.until = Date.now() + (s.n < 10 ? 60000 : s.n < 15 ? 300000 : 900000);
+  try { localStorage.setItem(LKEY(c), JSON.stringify(s)); } catch (e) {}
+}
+const lockReset = c => { try { localStorage.removeItem(LKEY(c)); } catch (e) {} };
+
 export async function login(code, pin) {
   await guardAction();
   const c = normCode(code);
   if (!c) throw new Error("أدخل كود المندوب");
-  const idx = await getDoc(doc(db, "loginIndex", c)).catch(() => null);
-  if (!idx || !idx.exists()) throw new Error("كود المندوب غير صحيح");
-  await signInWithEmailAndPassword(auth, idx.data().email, pin);
+  lockCheck(c);
+  // الحساب العادي بريده = الكود@الدومين، فمفيش أي قراءة من قاعدة البيانات قبل الدخول.
+  try {
+    await signInWithEmailAndPassword(auth, repEmail(c), pin);
+    lockReset(c);
+    return;
+  } catch (e) {
+    const ec = String(e.code || "");
+    if (!/invalid-credential|user-not-found|wrong-password/.test(ec)) throw e;
+    // حساب قديم أُعيد تعيين رقمه السري: بريده مختلف ومسجّل في فهرس الدخول (legacy)
+    const idx = await getDoc(doc(db, "loginIndex", c)).catch(() => null);
+    if (idx && idx.exists() && idx.data().email) {
+      try { await signInWithEmailAndPassword(auth, idx.data().email, pin); lockReset(c); return; }
+      catch (e2) { lockFail(c); throw e2; }
+    }
+    lockFail(c);
+    throw e;
+  }
 }
 export function logout() { stopListeners(); return signOut(auth); }
 export function authErrorText(e) {
@@ -95,7 +127,7 @@ function startListeners() {
     state.plans = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data(), repId: S(d.data().repId), status: S(d.data().status), weekStart: validDayKey(d.data().weekStart) ? d.data().weekStart : "", days: drDays(d.data().days), _pending: d.metadata.hasPendingWrites }])); state.ready.p = true; notify();
   }, fail("p")));
   state.listeners.push(onSnapshot(query(collection(db, "visits"), where("repId", "==", rid)), opt, s => {
-    state.visits = s.docs.map(d => ({ id: d.id, ...d.data(), doctorName: drName(S(d.data().doctorName)), doctorId: S(d.data().doctorId), dayKey: S(d.data().dayKey), deviceTime: S(d.data().deviceTime), planDate: S(d.data().planDate), locationStatus: S(d.data().locationStatus), kind: S(d.data().kind), notes: S(d.data().notes), visitType: S(d.data().visitType) || "single", withManager: S(d.data().withManager), _pending: d.metadata.hasPendingWrites }))
+    state.visits = s.docs.map(d => ({ id: d.id, ...d.data(), doctorName: drName(S(d.data().doctorName)), doctorId: S(d.data().doctorId), dayKey: serverDayKey(d.data()) || S(d.data().dayKey), deviceTime: S(d.data().deviceTime), planDate: S(d.data().planDate), locationStatus: S(d.data().locationStatus), kind: S(d.data().kind), notes: S(d.data().notes), visitType: S(d.data().visitType) || "single", withManager: S(d.data().withManager), _pending: d.metadata.hasPendingWrites }))
       .sort((a, b) => (b.deviceTime || "").localeCompare(a.deviceTime || ""));
     state.ready.v = true; notify();
   }, fail));

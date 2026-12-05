@@ -1,4 +1,4 @@
-import { state, cleanupData, saveProduct, deleteProduct, subscribe as stateSub, errText, updateBranding, loadManagers, saveManagers } from "./dash-data.js";
+import { state, cleanupData, saveProduct, deleteProduct, subscribe as stateSub, errText, updateBranding, loadManagers, saveManagers, migrateLoginIndex } from "./dash-data.js";
 import { $, $$, toast, confirmBox, dataTable, skeleton, modal } from "./dash-ui.js";
 import { esc, toDate } from "./shared-utils.js";
 import { compressLogo } from "./shared-branding.js";
@@ -14,6 +14,9 @@ export default {
     host.dataset.built = "1";
     host.innerHTML = `<div class="row g-3"><div class="col-12"><div class="card-x"><h6>فحص الصلاحيات</h6>
       <button class="btn btn-soft btn-sm" id="st-diag"><i class="bi bi-shield-check ms-1"></i> فحص الصلاحيات</button><div id="st-diag-out" class="small mt-2"></div></div></div>
+      <div class="col-12"><div class="card-x"><h6>تأمين الدخول</h6>
+      <p class="small text-secondary mb-2">الحسابات العادية بقت بتدخل ببريد مشتق من الكود نفسه، فمستند الفهرسة القديم مش محتاجه. الزر ده يمسح المستندات اللي مش محتاجينها ويسيب بس الحسابات اللي أُعيد تعيين رقمها السري. اضغطه مرة واحدة بعد ما تنشر ملف القواعد الجديد.</p>
+      <button class="btn btn-soft btn-sm" id="st-idx"><i class="bi bi-key ms-1"></i> ترحيل فهرس الدخول</button><div id="st-idx-out" class="small mt-2"></div></div></div>
       <div class="col-12"><div class="card-x"><h6>تنظيف البيانات</h6>
       <p class="small text-secondary mb-2">يمسح نهائيًا من قاعدة البيانات كل الخطط والزيارات والإشعارات والسجل القديم التي لا تتبع مندوبًا أو طبيبًا موجودًا الآن. لا يمسّ حسابك ولا الشعار ولا المنتجات ولا المناديب والأطباء الحاليين.</p>
       <button class="btn btn-danger btn-sm" id="st-clean"><i class="bi bi-trash3 ms-1"></i> تنظيف البيانات القديمة</button><div id="st-clean-out" class="small mt-2"></div></div></div>
@@ -91,6 +94,15 @@ export default {
         const c = await cleanupData(m => out.textContent = m);
         out.innerHTML = `<span class="text-success">تم المسح: ${c.plans} خطة، ${c.visits} زيارة، ${c.notifs} إشعار، ${c.logs} سجل${c.plansFixed ? "، وتنظيف " + c.plansFixed + " خطة من أطباء محذوفين" : ""}.</span>`;
         toast("تم تنظيف البيانات", "ok");
+      } catch (e) { out.innerHTML = `<span class="text-danger">${esc(errText(e))}</span>`; }
+      b.disabled = false;
+    };
+    $("#st-idx", host).onclick = async () => {
+      const b = $("#st-idx", host), out = $("#st-idx-out", host); b.disabled = true;
+      try {
+        const r = await migrateLoginIndex(m => out.textContent = m);
+        out.innerHTML = `<span class="${r.errors ? "text-danger" : "text-success"}">تم: مسح ${r.removed} مستند قديم، سيبنا ${r.kept} حساب محتاج فهرسة${r.errors ? "، وفشل " + r.errors : ""}.</span>`;
+        toast("تم ترحيل فهرس الدخول", "ok");
       } catch (e) { out.innerHTML = `<span class="text-danger">${esc(errText(e))}</span>`; }
       b.disabled = false;
     };

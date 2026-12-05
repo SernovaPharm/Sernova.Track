@@ -58,6 +58,16 @@ export function dayKeyOf(d = new Date()) { return `${d.getFullYear()}-${p2(d.get
 export const S = v => (typeof v === "string" ? v : v == null ? "" : String(v));
 const DAYKEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const validDayKey = k => typeof k === "string" && DAYKEY_RE.test(k);
+// يوم الزيارة المعتمد: من وقت السيرفر (serverTime) لا من حقل dayKey القابل للتزوير.
+// لو الوقت لسه ما وصلش (زيارة لسه في الطابور) نرجع "" ليستخدم المتطبيق التاريخ المحلي مؤقتًا.
+export function serverDayKey(x) {
+  const t = x && x.serverTime;
+  if (!t) return "";
+  try {
+    const d = typeof t.toDate === "function" ? t.toDate() : (t instanceof Date ? t : (typeof t.seconds === "number" ? new Date(t.seconds * 1000) : null));
+    return d && !isNaN(d.getTime()) ? dayKeyOf(d) : "";
+  } catch (e) { return ""; }
+}
 export function parseDayKey(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 12); }
 export function addDays(k, n) { const d = parseDayKey(k); d.setDate(d.getDate() + n); return dayKeyOf(d); }
 export function weekStartOf(k = dayKeyOf()) {

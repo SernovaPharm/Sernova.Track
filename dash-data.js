@@ -4,7 +4,7 @@ import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, onSnapshot, writeBatch, serverTimestamp,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, getAuth, initializeApp, deleteApp
 } from "./shared-fb.js";
-import { drName, stripDr, drDays, normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems, S, validDayKey } from "./shared-utils.js";
+import { drName, stripDr, drDays, normCode, repEmail, doctorId, dayKeyOf, addDays, chunk, planItems, S, validDayKey, serverDayKey } from "./shared-utils.js";
 import { PIN_LENGTH } from "./shared-constants.js";
 import { guardAction } from "./shared-updater.js";
 import { can as canPerm, areaOk as areaOkPerm, areaList as areaListPerm } from "./shared-perms.js";
@@ -15,7 +15,7 @@ export const state = { uid: null, me: null, perms: null, branding: { name: 'Phar
 const normRep = (id, x) => ({ id, ...x, name: S(x.name), code: S(x.code), area: S(x.area), phone: S(x.phone), email: S(x.email), status: S(x.status) });
 const normDoc = (id, x) => ({ id, ...x, name: drName(S(x.name)), area: S(x.area), specialty: S(x.specialty), phone: S(x.phone), address: S(x.address), repId: S(x.repId) });
 const normPlan = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), weekStart: validDayKey(x.weekStart) ? x.weekStart : "", status: S(x.status), days: drDays(x.days) });
-const normVisit = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), doctorName: drName(S(x.doctorName)), doctorId: S(x.doctorId), area: S(x.area), dayKey: S(x.dayKey), deviceTime: S(x.deviceTime), planDate: S(x.planDate), locationStatus: S(x.locationStatus), kind: S(x.kind), notes: S(x.notes), visitType: S(x.visitType) || "single", withManager: S(x.withManager) });
+const normVisit = (id, x) => ({ id, ...x, repId: S(x.repId), repName: S(x.repName), doctorName: drName(S(x.doctorName)), doctorId: S(x.doctorId), area: S(x.area), dayKey: serverDayKey(x) || S(x.dayKey), deviceTime: S(x.deviceTime), planDate: S(x.planDate), locationStatus: S(x.locationStatus), kind: S(x.kind), notes: S(x.notes), visitType: S(x.visitType) || "single", withManager: S(x.withManager) });
 const subs = new Set();
 export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 // كتابة سريعة: الواجهة تتحدّث فورًا من الذاكرة المحلية، والأخطاء الحقيقية (صلاحيات) ما زالت تظهر
@@ -116,17 +116,19 @@ export async function createRep(f) {
   if (!pinOk(f.pin)) throw new Error(`الرقم السري المبدئي يجب أن يكون ${PIN_LENGTH} أرقام`);
   // الكود مستخدم فقط لو فيه مندوب حالي بنفس الكود (فهرس قديم متبقي من مندوب محذوف لا يمنع)
   if ([...state.reps.values()].some(r => r.code === code)) throw new Error("كود المندوب مستخدم بالفعل");
-  let email = repEmail(code), uid;
+  let email = repEmail(code), uid, legacy = false;
   try { uid = await createAuthUser(email, f.pin); }
   catch (e) {
     if (!String(e.code || "").includes("email-already-in-use")) throw e;
     email = repEmail(code, Date.now().toString(36)); // حساب دخول قديم لمندوب محذوف: ننشئ حسابًا جديدًا
+    legacy = true;
     uid = await createAuthUser(email, f.pin);
   }
   const b = writeBatch(db);
   b.set(doc(db, "users", uid), { name, code, phone: f.phone.trim(), area: f.area.trim(), email: (f.email || "").trim(), status: "active", authUid: uid, createdAt: serverTimestamp() });
   b.set(doc(db, "profiles", uid), { role: "rep", repId: uid });
-  b.set(doc(db, "loginIndex", code), { email, repId: uid });
+  // البريد العادي مشتق من الكود، فمفيش مستند فهرسة. الفهرسة بتبقى للحسابات اللي بريدها مختلف بس.
+  if (legacy) b.set(doc(db, "loginIndex", code), { email, repId: uid, legacy: true });
   await b.commit(); log("create_rep", { repId: uid, code });
   return uid;
 }
@@ -143,9 +145,29 @@ export async function resetPin(rep, pin) {
   const b = writeBatch(db);
   b.set(doc(db, "profiles", uid), { role: "rep", repId: rep.id });
   if (rep.authUid && rep.authUid !== uid) b.delete(doc(db, "profiles", rep.authUid));
-  b.set(doc(db, "loginIndex", rep.code), { email, repId: rep.id });
+  b.set(doc(db, "loginIndex", rep.code), { email, repId: rep.id, legacy: true });
   b.update(doc(db, "users", rep.id), { authUid: uid, pinResetAt: serverTimestamp() });
   await b.commit(); log("reset_pin", { repId: rep.id });
+}
+
+// ترحيل فهرس الدخول: الحساب اللي بريده = الكود@الدومين مش محتاج مستند فهرسة (التطبيق بيحسبه بنفسه)،
+// فبنمسحه. أي مستند لبريده مختلف (حساب أُعيد تعيين رقمه السري) بنعلّمه legacy فيفضل شغال.
+export async function migrateLoginIndex(onStep = () => {}) {
+  const out = { removed: 0, kept: 0, skipped: 0, errors: 0 };
+  const reps = [...state.reps.values()].filter(r => r.code);
+  for (let i = 0; i < reps.length; i++) {
+    const r = reps[i];
+    onStep(`(${i + 1}/${reps.length}) ${r.code}`);
+    try {
+      const ref = doc(db, "loginIndex", r.code);
+      const s = await getDoc(ref);
+      if (!s.exists()) { out.skipped++; continue; }
+      const email = S(s.data().email);
+      if (email === repEmail(r.code)) { await deleteDoc(ref); out.removed++; }
+      else { await setDoc(ref, { legacy: true }, { merge: true }); out.kept++; }
+    } catch (e) { out.errors++; }
+  }
+  return out;
 }
 
 /* ---------- المشرفون (حسابات مديري الفرق) ---------- */

@@ -6,7 +6,7 @@ export const GPS_ATTEMPTS = 3;          // عدد محاولات تحديد ال
 export const GPS_WATCH_MS = 8000;       // مدة المراقبة الأخيرة لالتقاط أفضل قراءة
 export const GPS_TIMEOUT_MS = 15000;
 export const LOGIN_DOMAIN = "pharmatrack.local";
-export const PIN_LENGTH = 6;
+export const PIN_LENGTH = 8;
 
 // الأسبوع: السبت → الخميس، والجمعة إجازة
 export const DAYS = [

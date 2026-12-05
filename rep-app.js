@@ -47,7 +47,7 @@ function renderLogin(err = "") {
   $("#app").innerHTML = `<div class="login"><button class="iconbtn themebtn login-theme" data-themebtn title="المظهر"><i class="bi bi-circle-half"></i></button><span id="brand-mark">${mark}</span><h1 id="brand-name">${esc(state.branding.name)}</h1><p>تطبيق المندوب</p>
     <form class="box" id="lf" autocomplete="off">
       <label class="form-label fw-bold">كود المندوب</label><input id="l-code" class="form-control mb-3" autocapitalize="off" autocomplete="username" placeholder="مثال: R001">
-      <label class="form-label fw-bold">الرقم السري</label><input id="l-pin" type="password" inputmode="numeric" maxlength="${PIN_LENGTH}" class="form-control pin mb-3" autocomplete="current-password" placeholder="••••••">
+      <label class="form-label fw-bold">الرقم السري</label><input id="l-pin" type="password" inputmode="numeric" maxlength="12" class="form-control pin mb-3" autocomplete="current-password" placeholder="••••••">
       <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}</div>
       <button class="btn btn-gold w-100 py-2" id="l-btn">دخول</button></form></div>`;
   $("#lf").onsubmit = async e => {
