@@ -33,7 +33,15 @@ function css() {
 .pm-row .pm-h{display:flex;align-items:center;justify-content:space-between;width:100%;gap:10px}
 .pm-tag{font-size:.7rem;border-radius:999px;padding:1px 8px;margin-inline-start:6px}
 .pm-tag.act{background:rgba(201,162,75,.18);color:var(--gold,#C9A24B)}.pm-tag.exp{background:rgba(220,80,80,.18);color:#e07a7a}.pm-tag.bef{background:rgba(120,150,220,.18);color:#8fb0ee}
-.pm-search{position:relative}
+.pm-cb{position:relative}
+.pm-btn{text-align:start;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm-panel{position:absolute;z-index:50;inset-inline:0;top:100%;margin-top:4px;background:var(--card,#101c33);border:1px solid var(--gold,#C9A24B);border-radius:12px;padding:10px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.pm-panel[hidden]{display:none}
+.pm-cnt{font-size:.78rem;color:var(--muted,#9aa7bd);min-height:16px;margin:4px 2px}
+.pm-list{max-height:260px;overflow:auto}
+.pm-item{padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;flex-direction:column}
+.pm-item small{color:var(--muted,#9aa7bd)}
+.pm-item:hover,.pm-item.cur{background:rgba(201,162,75,.16)}
 .pm-note{font-size:.85rem;color:var(--muted,#9aa7bd);margin-top:8px}`;
   document.head.appendChild(s);
 }
@@ -88,24 +96,34 @@ function readForm(host) {
   return data;
 }
 
-function paint(host, keepFocus) {
-  const shown = st.users.filter((x) => matches(x, st.q));
-  if (shown.length && !shown.some((x) => x.uid === st.uid)) st.uid = shown[0].uid;
+function paint(host) {
   const u = userOf(), p = permsOf(st.uid), n = restrictedCount(p);
   host.innerHTML = `<div class="card-x"><div class="pm-top">
-      <div class="pm-search"><label class="form-label fw-bold">بحث</label>
-        <input id="pm-q" class="form-control" type="search" autocomplete="off" placeholder="ابحث بأي جزء من الاسم أو الكود · Search name or code" value="${esc(st.q)}"></div>
-      <div><label class="form-label fw-bold">المستخدم <span class="pm-note" id="pm-cnt" style="margin:0">${st.q ? (shown.length ? shown.length + " نتيجة" : "لا توجد نتائج") : ""}</span></label>
-        <select id="pm-u" class="form-select">${(shown.length ? shown : []).map((x) => `<option value="${esc(x.uid)}" ${x.uid === st.uid ? "selected" : ""}>${esc(x.name)} — ${esc(x.sub)}</option>`).join("")}</select></div>
+      <div class="pm-cb"><label class="form-label fw-bold">المستخدم</label>
+        <button type="button" id="pm-btn" class="form-select pm-btn">${esc(u.name)} — ${esc(u.sub)}</button>
+        <div id="pm-panel" class="pm-panel" hidden>
+          <input id="pm-q" class="form-control" type="search" autocomplete="off" placeholder="🔍 ابحث بأي جزء من الاسم أو الكود · Search">
+          <div class="pm-cnt" id="pm-cnt"></div>
+          <div id="pm-list" class="pm-list"></div></div></div>
       <div style="flex:none"><button class="btn btn-gold px-4" id="pm-save"><i class="bi bi-check2-circle ms-1"></i> حفظ الصلاحيات</button></div>
       <div style="flex:none"><button class="btn btn-soft" id="pm-reset"><i class="bi bi-arrow-counterclockwise ms-1"></i> إرجاع للافتراضي</button></div>
     </div>
     <div class="pm-note" id="pm-state">${n ? `<b style="color:var(--gold,#C9A24B)">هذا المستخدم مقيّد الآن (${n} بند)</b>` : "هذا المستخدم بلا قيود — يرى كل شيء كما هو الآن."} · التغيير يوصل له لحظيًا بدون إعادة دخول.</div></div>
     <div class="card-x mt-3" id="pm-body">${bodyHtml()}</div>`;
-  const qi = $("#pm-q", host);
-  qi.oninput = () => { st.q = qi.value; paint(host, true); };
-  if (keepFocus) { qi.focus(); try { qi.setSelectionRange(qi.value.length, qi.value.length); } catch (e) {} }
-  $("#pm-u", host).onchange = (e) => { st.uid = e.target.value; paint(host); };
+  const panel = $("#pm-panel", host), qi = $("#pm-q", host), list = $("#pm-list", host);
+  const fill = () => {
+    const shown = st.users.filter((x) => matches(x, qi.value));
+    $("#pm-cnt", host).textContent = qi.value ? (shown.length ? shown.length + " نتيجة" : "لا توجد نتائج") : "";
+    list.innerHTML = shown.map((x) => `<div class="pm-item ${x.uid === st.uid ? "cur" : ""}" data-uid="${esc(x.uid)}"><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></div>`).join("");
+    list.querySelectorAll(".pm-item").forEach((el) => el.onclick = () => { st.uid = el.dataset.uid; paint(host); });
+  };
+  $("#pm-btn", host).onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) { qi.value = ""; fill(); qi.focus(); } };
+  qi.oninput = fill;
+  qi.onkeydown = (e) => {
+    if (e.key === "Escape") panel.hidden = true;
+    if (e.key === "Enter") { e.preventDefault(); const f = list.querySelector(".pm-item"); if (f) f.click(); }
+  };
+  if (!window.__pmOut) { window.__pmOut = true; document.addEventListener("click", (e) => { const pn = document.getElementById("pm-panel"); if (pn && !pn.hidden && !e.target.closest(".pm-cb")) pn.hidden = true; }); }
   host.querySelectorAll("input[type=checkbox][data-g]").forEach((cb) => cb.onchange = () => { cb.closest(".pm-row").classList.toggle("off", !cb.checked); });
   $("#pm-save", host).onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;

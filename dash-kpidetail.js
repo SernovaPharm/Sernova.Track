@@ -5,7 +5,7 @@ import { visitDetail } from "./dash-visitdetail.js";
 import { esc, fmtShortDate, fmtTime, fmtDist } from "./shared-utils.js";
 import { LOC_STATUS, VISIT_KIND } from "./shared-constants.js";
 import { t } from "./shared-i18n.js";
-import { printReport, exportParts } from "./shared-reportkit.js";
+import { printReport, exportParts, periodLine } from "./shared-reportkit.js";
 
 const ICONS = {
   reps: "bi-people", activeReps: "bi-person-check", doctors: "bi-person-vcard", planned: "bi-calendar-check",
@@ -20,11 +20,14 @@ const chip = st => `<span class="badge-soft b-${LOC_STATUS[st]?.cls || "secondar
 const ini = s => (s || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
 const emptyRow = msg => `<div class="empty"><i class="bi bi-inbox"></i>${esc(t(msg))}</div>`;
 
+// لون ثابت لكل مندوب (من معرّفه) لإطار بطاقة الزيارة
+const REP_HUES = [212, 38, 152, 286, 8, 180, 330, 86];
+function repColor(id) { let h = 0; const k = String(id || "?"); for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return REP_HUES[h % REP_HUES.length]; }
 // سطر زيارة: سطر للمندوب وسطر للدكتور بعلامات واضحة + تفاصيل الزيارة
 function visitRow(v) {
   const kind = VISIT_KIND[v.kind] || "";
   const gps = v.accuracy != null ? `${v.accuracy} م` : "";
-  return `<div class="kd-visit">
+  return `<div class="kd-visit" style="--rc:${repColor(v.repId || v.repName)}">
     <div class="kd-visit-line">
       <span class="kd-tag kd-tag-rep"><i class="bi bi-person-badge"></i>${esc(t("المندوب"))}</span>
       <span class="kd-av kd-av-rep">${esc(ini(v.repName))}</span>
@@ -41,6 +44,8 @@ function visitRow(v) {
       <span class="badge-soft b-navy">${esc(t(kind))}</span>
       ${chip(v.locationStatus)}
       ${v.lowAccuracy ? `<span class="badge-soft b-gold">${esc(t("دقة ضعيفة"))}</span>` : ""}
+    </div>
+    <div class="kd-visit-meta">
       ${gps ? `<span class="kd-mini"><i class="bi bi-crosshair"></i> ${esc(t("دقة GPS"))}: ${gps}</span>` : ""}
       ${v.refDistance != null ? `<span class="kd-mini"><i class="bi bi-geo"></i> ${esc(t("المسافة"))}: ${fmtDist(v.refDistance)}</span>` : ""}
       <button class="btn btn-soft btn-sm ms-auto" data-vid="${v.id}">${esc(t("تفاصيل الزيارة"))}</button>
@@ -174,9 +179,8 @@ export function openKpi(kind, ctx) {
   const title = t(TITLES[kind]);
   const head = `<div class="pm-head">
       <div class="pm-av kd-av"><i class="bi ${ICONS[kind]}"></i></div>
-      <div class="pm-id"><div class="pm-name"><b>${esc(title)}</b></div>
-        <div class="pm-sub">${esc(sub)}</div>
-        <div class="pm-sub">${inPeriod} · ${esc(scope)}</div></div>
+      <div class="pm-id">${kind === "executed" || kind === "mismatch" ? "" : `<div class="pm-name"><b>${esc(title)}</b></div>`}
+        ${kind === "executed" || !sub ? "" : `<div class="pm-sub">${esc(sub)}</div>`}</div>
       <div class="pm-cnt"><b>${esc(String(value))}</b><span>${esc(t(kind === "rate" ? "النسبة" : "الإجمالي"))}</span></div>
     </div>`;
   const bar = `<div class="kd-bar no-print">
@@ -190,7 +194,7 @@ export function openKpi(kind, ctx) {
         b.onclick = () => { const v = state.visits.find(x => x.id === b.dataset.vid); if (v) { api.close(); setTimeout(() => visitDetail(v), 250); } };
       });
       const part = { name: TITLES[kind], headers, rows };
-      wrap.querySelector("#kd-print").onclick = () => printReport({ title: TITLES[kind], sub, meta: [`${f.from} — ${f.to}`, scope], parts: [part], brand: state.branding });
+      wrap.querySelector("#kd-print").onclick = () => printReport({ title: TITLES[kind], sub: kind === "executed" ? "" : sub, meta: [periodLine(f.from, f.to), [f.rep ? (state.reps.get(f.rep)?.name || f.rep) : "", f.area || ""].filter(Boolean).join(" · ")].filter(Boolean), parts: [part], brand: state.branding });
       wrap.querySelector("#kd-xls").onclick = () => exportParts({ filename: `${TITLES[kind]}-${f.from}.xlsx`, parts: [part] });
     }
   });

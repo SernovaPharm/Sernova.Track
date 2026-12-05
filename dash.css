@@ -353,3 +353,65 @@ html[data-theme=light] .note-bg.mpop{background:rgba(15,27,51,.35)}
 .kd-mini{font-size:.72rem;color:var(--mut);display:inline-flex;align-items:center;gap:4px}
 @media (max-width:576px){.kd-visit-line .kd-when,.kd-visit-line .kd-sub2{margin-inline-start:0;width:100%}.kd-visit-line{gap:6px}}
 
+/* === نافذة الزيارات: شكل أهدأ ونصوص واضحة (أبيض على لون ثابت) === */
+.kd-visit{padding:14px 16px;gap:10px;border-radius:16px}
+.kd-visit-line{gap:10px}
+.kd-visit-line .kd-nm{font-size:.95rem}
+.kd-visit-line .kd-when,.kd-visit-line .kd-sub2{font-size:.78rem;color:var(--mut)}
+.kd-tag{border:0;color:#fff;font-size:.72rem;padding:3px 10px;min-width:62px;justify-content:center}
+.kd-tag-rep{background:#3f6db3;color:#fff}
+.kd-tag-doc,.kd-tag-gold{background:#a8791a;color:#fff}
+.kd-tag-navy{background:#4a5d7a;color:#fff}.kd-tag-ok{background:#1f8a5b;color:#fff}.kd-tag-bad{background:#c0453f;color:#fff}
+.kd-visit-foot{border-top:1px solid var(--line);padding-top:10px;gap:8px}
+.kd-visit-foot .badge-soft{color:#fff;font-size:.74rem;padding:4px 12px}
+.kd-visit-foot .b-navy,.kd-visit-foot .b-secondary{background:#4a5d7a;color:#fff}
+.kd-visit-foot .b-success{background:#1f8a5b;color:#fff}
+.kd-visit-foot .b-danger{background:#c0453f;color:#fff}
+.kd-visit-foot .b-gold{background:#a8791a;color:#fff}
+.kd-visit-meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.kd-mini{font-size:.78rem;color:var(--title);opacity:.85}
+.kd-visit-meta .btn{padding:4px 14px}
+.pm-list{gap:12px}
+
+/* إطار ملوّن خفيف لكل مندوب (اللون ثابت لكل مندوب) */
+.kd-visit{border:1.5px solid hsl(var(--rc,210) 60% 62% / .55);background:linear-gradient(hsl(var(--rc,210) 60% 60% / .06),hsl(var(--rc,210) 60% 60% / .06)),var(--card)}
+.kd-visit:hover{border-color:hsl(var(--rc,210) 65% 66% / .85)}
+
+/* مقاس مناسب لشاشة لابتوب عادية على زوم 100% (بدون تصغير) */
+@media (min-width:992px) and (max-height:900px){
+  .page{padding:16px 22px}
+  .page .row.g-3{--bs-gutter-y:.65rem;--bs-gutter-x:.8rem}
+  .kpi{padding:11px 14px;gap:11px}
+  .kpi .ic{width:40px;height:40px}
+  .kpi .v,.kpi b{font-size:1.45rem}
+  .card-x{padding:14px 16px;margin-bottom:12px}
+  .filters{padding-block:10px}
+  .chartbox{height:230px}
+}
+
+/* ودجتات الرئيسية: أطباء محتاجين زيارة + نشاط النهارده */
+.ow-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.ow-h h6{margin:0;display:flex;align-items:center;gap:8px}
+.ow-ctl{display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--mut)}
+.ow-ctl .form-control{width:62px;height:30px;padding:2px 8px;text-align:center}
+.ow-chip{border:1px solid var(--line);background:var(--soft);color:var(--title);border-radius:999px;padding:2px 10px;font-size:.78rem;cursor:pointer}
+.ow-chip:hover{border-color:var(--gold)}
+.ow-sum{display:flex;gap:6px;flex-wrap:wrap}
+.ow-list{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow:auto;padding-inline-end:2px}
+.ow-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);border-inline-start:4px solid var(--line)}
+.ow-row.ow-bad,.ow-row.ow-off{border-inline-start-color:#c0453f}.ow-row.ow-warn{border-inline-start-color:#c28a1e}.ow-row.ow-on{border-inline-start-color:#1f8a5b}.ow-row.ow-none{border-inline-start-color:#5d6b82}
+.ow-av{width:34px;height:34px;border-radius:50%;background:var(--soft);color:var(--title);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.8rem;flex:none}
+.ow-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.ow-main b{font-size:.9rem;color:var(--title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ow-main small,.ow-end small,.ow-prog small{font-size:.74rem;color:var(--mut);white-space:nowrap}
+.ow-main{min-width:0;overflow:hidden}
+.ow-main b,.ow-main small{display:block;overflow:hidden;text-overflow:ellipsis}
+.ow-rep{font-size:.78rem;color:var(--title);display:flex;align-items:center;gap:4px;white-space:nowrap;max-width:34%;overflow:hidden;text-overflow:ellipsis}
+.ow-end{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
+.ow-pill{display:inline-block;color:#fff;font-size:.72rem;font-weight:700;border-radius:999px;padding:3px 11px;white-space:nowrap}
+.ow-p-ok{background:#1f8a5b}.ow-p-bad{background:#c0453f}.ow-p-warn{background:#a8791a}.ow-p-mute{background:#5d6b82}
+.ow-prog{width:92px;flex:none;display:flex;flex-direction:column;gap:3px}
+.ow-bar{height:6px;border-radius:4px;background:var(--soft);overflow:hidden}
+.ow-bar i{display:block;height:100%;background:#1f8a5b}
+.ow-list .empty{padding:18px 0}
+@media (max-width:575px){.ow-rep{display:none}.ow-prog{display:none}}

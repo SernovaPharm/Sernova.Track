@@ -5,7 +5,7 @@ import { esc, normText, fmtShortDate, fmtTime, fmtDist, weekStartOf, mapsLink } 
 import { LOC_STATUS, VISIT_KIND, VISIT_TYPE } from "./shared-constants.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
 import { visitDetail } from "./dash-visitdetail.js";
-import { printReport, exportParts } from "./shared-reportkit.js";
+import { printReport, exportParts, periodLine } from "./shared-reportkit.js";
 
 const f = newFilters("week"); const x = { text: "", loc: "", kind: "", vt: "" };
 export default {
@@ -62,7 +62,7 @@ export default {
     $("#v-exp", host).onclick = () => exportParts({ filename: `سجل-الزيارات-${f.from}-${f.to}.xlsx`, parts: [vPart()] });
     const vPrintPart = () => ({ name: "الزيارات", headers: ["التاريخ", "الوقت", "المندوب", "الطبيب", "المنطقة", "نوع الزيارة", "حالة الموقع", "دقة GPS (م)", "المسافة (م)", "المنتجات", "الملاحظات"],
       rows: rows.map(v => [v.dayKey, fmtTime(v.deviceTime), v.repName, v.doctorName, v.area, VISIT_KIND[v.kind], LOC_STATUS[v.locationStatus]?.label, v.accuracy, v.refDistance ?? "", (v.products || []).join("، "), v.notes]) });
-    $("#v-print", host).onclick = () => printReport({ title: "سجل الزيارات", sub: `الفترة: ${f.from} إلى ${f.to}`,
-      meta: [f.rep ? (state.reps.get(f.rep)?.name || f.rep) : "كل المناديب", f.area || "كل المناطق", `${rows.length} زيارة`], parts: [vPrintPart()], brand: state.branding });
+    $("#v-print", host).onclick = () => printReport({ title: "سجل الزيارات",
+      meta: [periodLine(f.from, f.to), f.rep ? (state.reps.get(f.rep)?.name || f.rep) : "", f.area || "", `${rows.length} زيارة`].filter(Boolean), parts: [vPrintPart()], brand: state.branding });
   }
 };
