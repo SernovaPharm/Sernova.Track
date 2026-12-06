@@ -43,7 +43,7 @@ function renderLogin(err = "") {
     <path d="M70 40 L170 40 L196 140 L44 140 Z" fill="url(#lpS)" class="lp-shade"/>
     <g class="lp-ribs" stroke="rgba(60,30,0,.35)" stroke-width="2"><path d="M95 40 L82 140"/><path d="M120 40 L120 140"/><path d="M145 40 L158 140"/></g>
     <rect x="116" y="140" width="8" height="14" fill="#b98d55"/><circle cx="170" cy="150" r="5" fill="#d9a85f" class="lp-pull"/></svg>`;
-  $("#app").innerHTML = `<div class="login-wrap lp-wrap lp-on" id="lpw"><div class="lp-bokeh"></div><div class="lp-cone"></div>
+  $("#app").innerHTML = `<div class="login-wrap lp-wrap" id="lpw"><div class="lp-bokeh"></div><div class="lp-cone"></div>
     <button type="button" class="lp-lamp" id="lp-lamp" title="💡">${lamp}</button>
     <form class="login-card lp-card" id="lf"><span id="brand-mark">${mark}</span>
     <h4 class="fw-bold lp-h" id="brand-name">${esc(state.branding.name)}</h4><p class="lp-sub mb-4">لوحة تحكم المدير</p>
@@ -62,15 +62,58 @@ function renderLogin(err = "") {
 }
 function renderShell() {
   const smark = brandMark(state.branding, "logo brand-img") || `<div class="logo">PT</div>`;
-  $("#app").innerHTML = `<aside class="side" id="side"><div class="brand" id="side-brand">${smark}${esc(state.branding.name)}</div>
-    <nav>${Object.entries(PAGES).filter(([k]) => canPage(k)).map(([k, [p, ic]]) => `<a class="nl" href="#/${k}" data-k="${k}"><i class="bi ${ic}"></i>${p.title}</a>`).join("")}</nav>
-    <div class="foot">${themeSegHtml()}${langSegHtml()}<div class="small mb-2 text-truncate">${esc(state.me.email)}</div><button class="btn btn-soft w-100 btn-sm" id="out"><i class="bi bi-box-arrow-left ms-1"></i> تسجيل الخروج</button></div></aside>
+  // مجموعات القائمة الجانبية (زي الريل): بند رئيسي، ثم المتابعة، ثم الإدارة
+  const NAV_GROUPS = [
+    { label: "", keys: ["overview"] },
+    { label: "المتابعة", keys: ["reps", "managers", "doctors", "plans", "visits", "map"] },
+    { label: "الإدارة", keys: ["reports", "settings", "perms"] }
+  ];
+  const allowed = Object.keys(PAGES).filter(canPage);
+  const used = new Set();
+  const groups = NAV_GROUPS.map(g => { const keys = g.keys.filter(k => allowed.includes(k)); keys.forEach(k => used.add(k)); return { label: g.label, keys }; });
+  const rest = allowed.filter(k => !used.has(k));
+  if (rest.length) groups[groups.length - 1].keys.push(...rest);
+  let idx = 0;
+  const navHtml = groups.filter(g => g.keys.length).map(g =>
+    (g.label ? `<div class="nav-sec"><span>${esc(g.label)}</span></div>` : "") +
+    g.keys.map(k => `<a class="nl" href="#/${k}" data-k="${k}" style="--i:${(idx += 1)}" title="${esc(PAGES[k][0].title)}"><i class="bi ${PAGES[k][1]}"></i><span class="nl-t">${esc(PAGES[k][0].title)}</span></a>`).join("")
+  ).join("");
+  const min = (() => { try { return localStorage.getItem("pt-side-min") === "1"; } catch (e) { return false; } })();
+  document.body.classList.toggle("side-min", min);
+  $("#app").innerHTML = `<aside class="side" id="side"><button type="button" class="side-tgl" id="side-tgl" aria-label="تصغير القائمة" title="تصغير القائمة"><i class="bi bi-chevron-double-left"></i></button>
+    <div class="brand" id="side-brand">${smark}<span class="brand-t">${esc(state.branding.name)}</span></div>
+    <nav>${navHtml}</nav>
+    <div class="foot"><div class="foot-segs">${themeSegHtml()}${langSegHtml()}</div><div class="small mb-2 text-truncate foot-mail">${esc(state.me.email)}</div><button class="btn btn-soft w-100 btn-sm" id="out"><i class="bi bi-box-arrow-left ms-1"></i><span class="nl-t">تسجيل الخروج</span></button></div></aside>
     <div class="backdrop" id="bd"></div>
     <div class="main"><div class="tb"><button class="btn btn-soft d-lg-none" id="burger"><i class="bi bi-list"></i></button><h4 id="ttl"></h4><div class="tb-sp"></div><button class="btn btn-soft me-2" id="bell" title="إشعارات الهاتف"><i class="bi bi-bell"></i></button><span class="tb-date"><i class="bi bi-calendar3 ms-1"></i>${esc(new Date().toLocaleDateString(dateLoc(), { weekday: "long", day: "numeric", month: "long" }))}</span></div><div class="page" id="page"></div></div>`;
   $("#out").onclick = logout;
   bindThemeSeg($(".side .foot"));
   bindLangSeg($(".side .foot"));
   translateTree($("#app"));
+  // زر طي/فتح الشريط الجانبي (يتحفظ الاختيار)
+  const tgl = $("#side-tgl");
+  const paintTgl = () => {
+    const on = document.body.classList.contains("side-min");
+    tgl.setAttribute("aria-label", on ? "توسيع القائمة" : "تصغير القائمة");
+    tgl.setAttribute("title", on ? "توسيع القائمة" : "تصغير القائمة");
+    tgl.setAttribute("aria-expanded", String(!on));
+  };
+  paintTgl();
+  tgl.onclick = () => {
+    document.body.classList.toggle("side-min");
+    try { localStorage.setItem("pt-side-min", document.body.classList.contains("side-min") ? "1" : "0"); } catch (e) {}
+    paintTgl();
+  };
+  // اختصار Ctrl+B / Cmd+B لطي القائمة (زي محررات الكود)
+  if (!window.__ptSideKey) {
+    window.__ptSideKey = true;
+    document.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || String(e.key).toLowerCase() !== "b") return;
+      if (!document.querySelector("#side-tgl")) return;
+      e.preventDefault();
+      document.querySelector("#side-tgl").click();
+    });
+  }
   $("#bell").onclick = openPushPanel;
   initPush();
   lastPerms = effSig(state.perms);
