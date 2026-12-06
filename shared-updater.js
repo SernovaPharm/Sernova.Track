@@ -1,21 +1,40 @@
-// تحديث فوري للتطبيق: يقرأ رقم النسخة المنشورة من version.json ويقارنه برقم النسخة داخل الكود.
-// يفحص: عند فتح التطبيق، عند الرجوع إليه، كل 5 دقائق، وعند عودة الإنترنت، وقبل أي عملية مهمة.
-// لو النسخة المنشورة أحدث: يعرض «تم تحديث التطبيق — جاري التحديث…» ثم يمسح الكاش القديم
-// ويحدّث الـ Service Worker ويعيد تحميل الصفحة برابط جديد (بدون كاش).
-// لا يلمس سيرفس وركر الإشعارات (push-scope) ولا يحذف اشتراك الإشعارات.
+// تحديث التطبيق: يقرأ رقم النسخة المنشورة من version.json ويقارنه برقم النسخة اللي شغالة في الكود.
+// قواعد النسخة 1.52:
+//  • مقارنة أرقام (1.52 > 1.51) مش مقارنة نص: لو version.json أقدم من الكود أو زيـه، مفيش تنبيه خالص.
+//  • التنبيه يظهر مرة واحدة بس لكل نسخة جديدة، ويتسجل في localStorage، فمش بيرجع تاني
+//    لا بعد الضغط على «تحديث الآن» ولا بعد إعادة تحميل ولا بعد قفل الصفحة وفتحها.
+//  • محاولة إعادة تحميل تلقائية واحدة بس لو الصفحة مش مشغولة (مفيش فورم أو نافذة مفتوحة)،
+//    وبعدها الزر فقط. مفيش حلقة إعادة تحميل.
+//  • إعادة التحميل بتحدّث السيرفس وركر وتمسح الكاش وتجيب shared-updater.js من الشبكة مباشرة،
+//    عشان كاش المتصفح (10 دقايق على GitHub Pages) ما يرجّعش نفس الملف القديم ويعيد التنبيه.
+//  • لا يلمس سيرفس وركر الإشعارات (push-scope) ولا كاشه ولا اشتراك الإشعارات.
 
-export const APP_BUILD = "1.51";
+export const APP_BUILD = "1.52";
 
 const VURL = "version.json";
 const EVERY = 5 * 60 * 1000;   // فحص دوري
 const GAP = 10 * 1000;         // أقل مدة بين فحصين تلقائيين
-const KEY = "pt-upd";          // حماية من حلقة إعادة تحميل
+const DONE = "pt-upd-done";    // آخر نسخة اتنبه عليها (localStorage — دائم)
+const TRY = "pt-upd-try";      // محاولات إعادة التحميل التلقائي لنفس النسخة (sessionStorage)
 
 let last = 0, busy = false, started = false;
 
 const $ = (s) => document.querySelector(s);
+const readLS = (k) => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
+const writeLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const readSS = (k) => { try { return sessionStorage.getItem(k) || ""; } catch (e) { return ""; } };
+const writeSS = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} };
 
 export function updateBusy() { return busy; }
+
+/* ---------- مقارنة النسخ ---------- */
+const nums = (s) => String(s || "").split(/[^0-9]+/).filter(Boolean).map((x) => parseInt(x, 10) || 0);
+export function isNewer(a, b) {
+  const x = nums(a), y = nums(b), n = Math.max(x.length, y.length);
+  if (!n) return false;
+  for (let i = 0; i < n; i++) { const p = x[i] || 0, q = y[i] || 0; if (p !== q) return p > q; }
+  return false;
+}
 
 /* ---------- الرسالة ---------- */
 function overlay(manual) {
@@ -33,7 +52,7 @@ function overlay(manual) {
   </div>
   <style>@keyframes ptupd{0%{transform:translateX(160%)}100%{transform:translateX(-160%)}}</style>`;
   document.body.appendChild(d);
-  if (manual) $("#pt-upd-btn").onclick = () => hardReload();
+  if (manual) $("#pt-upd-btn").onclick = () => { const b = $("#pt-upd-btn"); if (b) { b.disabled = true; b.textContent = "جاري التحديث…"; } hardReload(); };
 }
 
 /* ---------- إعادة التحميل بقوة ---------- */
@@ -48,23 +67,27 @@ async function hardReload() {
   } catch (e) {}
   try {
     const ks = await caches.keys();
-    await Promise.all(ks.map((k) => caches.delete(k)));
+    await Promise.all(ks.filter((k) => !/push/i.test(k)).map((k) => caches.delete(k)));
   } catch (e) {}
+  // الأهم: نجيب ملف النسخة من الشبكة قبل إعادة التحميل، فكاش المتصفح ما يرجّعش النسخة القديمة
+  try { await fetch("./shared-updater.js", { cache: "reload" }); } catch (e) {}
   const u = new URL(location.href);
-  u.searchParams.set("_u", Date.now().toString(36));
+  u.searchParams.set("_v", APP_BUILD);
   location.replace(u.href);
 }
 
+const triesFor = (b) => { const v = readSS(TRY); const p = v.split("|"); return p[0] === b ? (+p[1] || 0) : 0; };
+
 function begin(build) {
   busy = true;
-  let rec = {};
-  try { rec = JSON.parse(sessionStorage.getItem(KEY) || "{}") || {}; } catch (e) { rec = {}; }
-  if (rec.b !== build) rec = { b: build, n: 0 };
-  rec.n = (rec.n || 0) + 1;
-  try { sessionStorage.setItem(KEY, JSON.stringify(rec)); } catch (e) {}
-  const manual = rec.n > 2; // لو التحديث التلقائي ما نجحش مرتين: نعرض زر بدل حلقة إعادة تحميل
-  overlay(manual);
-  if (!manual) setTimeout(hardReload, 1500);
+  writeLS(DONE, build);                                   // خلاص: نسخة build اتنبه عليها
+  const n = triesFor(build) + 1;
+  writeSS(TRY, build + "|" + n);
+  const ae = document.activeElement;
+  const idle = !document.querySelector(".modal.show") && !(ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName));
+  const auto = idle && n <= 1;                            // محاولة تلقائية واحدة بس
+  overlay(!auto);
+  if (auto) setTimeout(hardReload, 1400);
 }
 
 /* ---------- الفحص ---------- */
@@ -80,7 +103,12 @@ export async function checkNow(force) {
     const j = await r.json();
     b = String((j && (j.build || j.v)) || "");
   } catch (e) { return false; }
-  if (!b || b === APP_BUILD) return false;
+  if (!b) return false;
+  if (!isNewer(b, APP_BUILD)) {                            // نفس النسخة أو أقدم: مفيش تحديث
+    if (readLS(DONE) === b) writeLS(DONE, "");
+    return false;
+  }
+  if (readLS(DONE) === b) return false;                    // اتنبهنا على النسخة دي قبل كده
   begin(b);
   return true;
 }
@@ -100,5 +128,5 @@ export function initUpdate() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkNow(); });
   window.addEventListener("focus", () => checkNow());
   window.addEventListener("online", () => checkNow(true));
-  window.__ptUpdater = { checkNow, APP_BUILD };
+  window.__ptUpdater = { checkNow, APP_BUILD, isNewer };
 }
