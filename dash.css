@@ -541,3 +541,62 @@ html[data-theme=light] body.side-min .side .nav-sec{background:rgba(15,27,51,.10
 @media(prefers-reduced-motion:reduce){.side,.side-tgl i{transition:none}}
 [dir=ltr] .side{right:auto;left:var(--side-gap)}
 @media(max-width:991px){[dir=ltr] .side{left:0}}
+
+/* ===== v1.50: انتقال ناعم بين التبويبات ===== */
+.page{transition:opacity .16s ease,transform .16s ease}
+.page.pg-out{opacity:0;transform:translateY(-8px) scale(.996)}
+.page.pg-in{animation:pgIn .44s cubic-bezier(.22,.9,.24,1) both}
+@keyframes pgIn{from{opacity:0;transform:translateY(16px) scale(.992)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.page,.page.pg-out,.page.pg-in{transition:none;animation:none}}
+
+/* ===== v1.50: ملء الشاشة على الديسكتوب + تخطيط موبايل مرتب ===== */
+.page{max-width:none;width:100%;padding:clamp(14px,1.4vw,30px) clamp(14px,1.7vw,34px)}
+@media(min-width:2000px){.page{max-width:1900px;margin-inline:auto}}
+.tb{padding:14px clamp(14px,1.7vw,34px)}
+@media(min-width:1200px){
+  .kpi{padding:18px 20px}
+  .kpi b{font-size:1.65rem}
+  .chartbox{height:clamp(280px,26vh,360px)}
+  .filters>div{min-width:170px}
+}
+@media(min-width:1600px){
+  .ph h2{font-size:1.65rem}
+  .card-x{padding:22px 24px}
+}
+@media(max-width:767px){
+  .page{padding:12px 12px 28px}
+  .tb{padding:10px 12px;gap:8px}
+  .tb h4{font-size:1.02rem}
+  .ph{margin-bottom:12px;gap:10px}
+  .ph h2{font-size:1.2rem}
+  .ph-sub{font-size:.78rem}
+  .ph-act{width:100%;gap:6px}
+  .ph-act .btn{padding:.4rem .6rem;font-size:.8rem;flex:1 1 auto}
+  .card-x{padding:14px;margin-bottom:12px}
+  .card-x h6{font-size:.9rem;margin-bottom:10px;padding-bottom:8px}
+  .filters{gap:8px}
+  .filters>div{flex:1 1 100%;min-width:0}
+  .kpi{padding:12px;gap:10px}
+  .kpi .ic{width:36px;height:36px;font-size:1rem}
+  .kpi b{font-size:1.2rem}
+  .kpi span{font-size:.7rem;line-height:1.25}
+  .chartbox{height:230px}
+  table.dt th,table.dt td{padding:9px 8px;font-size:.8rem}
+  .tbl-wrap{max-height:none}
+  .badge-soft{font-size:.66rem;padding:3px 8px}
+}
+
+/* ===== v1.51: جدول المناديب على الموبايل — بلا تمرير أفقي ===== */
+.rep-m2{display:none}
+@media(max-width:600px){
+  #r-tbl th,#r-tbl td{padding:9px 6px}
+  #r-tbl .c-code,#r-tbl .c-area,#r-tbl .c-vis,#r-tbl .c-chev{display:none}
+  #r-tbl .c-rate .progress{display:none}
+  #r-tbl .c-rate small{font-size:.82rem;font-weight:800;color:var(--title)}
+  #r-tbl .rep-sub{display:flex;flex-wrap:wrap;gap:0 6px}
+  #r-tbl .rep-m2{display:inline;white-space:nowrap;font-size:.68rem;color:var(--mut)}
+  #r-tbl td img{width:32px!important;height:32px!important}
+  #r-tbl .avatar-fb{width:32px!important;height:32px!important;font-size:12px!important}
+  #r-tbl td b{font-size:.88rem}
+  #r-tbl td small{font-size:.72rem}
+}

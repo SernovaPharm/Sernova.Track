@@ -29,6 +29,8 @@ const EN = {
   "نسخة تجريبية · الرئيسية": "Demo version · Home",
   "تسجيل زيارة غير مخططة": "Log an unplanned visit",
   "زيارات اليوم": "Today's visits",
+  "اضغط على أي مندوب لفتح ملفه الكامل": "Tap any rep to open his full profile",
+  "🔍 ابحث بأي جزء من الاسم أو الكود أو الهاتف · Search": "🔍 Search by any part of the name, code or phone",
   "لا توجد زيارات مخططة اليوم": "No planned visits today",
   "هذا الأسبوع": "This week",
   "الأسبوع القادم": "Next week",

@@ -31,6 +31,13 @@ const ADMIN_ONLY = new Set(["reps", "managers", "settings", "rep", "rep-new", "p
 const isSup = () => state.me?.role === "supervisor";
 const HIDDEN = { rep: [repPage, "reps"], "rep-new": [repNew, "reps"] };
 let lastRaw = "", current = "overview", signedIn = false, timer = null, active = null, watch = null, lastPerms = "";
+// زر التثبيت: نحتفظ بحدث المتصفح لو وصل قبل ما الشاشة تترسم
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault(); deferredInstall = e;
+  const b = document.querySelector("#pt-install"); if (b) b.hidden = false;
+});
+window.addEventListener("appinstalled", () => { deferredInstall = null; const b = document.querySelector("#pt-install"); if (b) b.hidden = true; });
 // هل تظهر هذه الصفحة لهذا المستخدم؟ (المشرف لا يرى صفحات الإدارة العامة، والصلاحيات تحجب الباقي)
 const canPage = (k) => (!isSup() || !ADMIN_ONLY.has(k)) && can("pages", k);
 const firstAllowed = () => Object.keys(PAGES).find((k) => canPage(k)) || "overview";
@@ -85,7 +92,7 @@ function renderShell() {
     <nav>${navHtml}</nav>
     <div class="foot"><div class="foot-segs">${themeSegHtml()}${langSegHtml()}</div><div class="small mb-2 text-truncate foot-mail">${esc(state.me.email)}</div><button class="btn btn-soft w-100 btn-sm" id="out"><i class="bi bi-box-arrow-left ms-1"></i><span class="nl-t">تسجيل الخروج</span></button></div></aside>
     <div class="backdrop" id="bd"></div>
-    <div class="main"><div class="tb"><button class="btn btn-soft d-lg-none" id="burger"><i class="bi bi-list"></i></button><h4 id="ttl"></h4><div class="tb-sp"></div><button class="btn btn-soft me-2" id="bell" title="إشعارات الهاتف"><i class="bi bi-bell"></i></button><span class="tb-date"><i class="bi bi-calendar3 ms-1"></i>${esc(new Date().toLocaleDateString(dateLoc(), { weekday: "long", day: "numeric", month: "long" }))}</span></div><div class="page" id="page"></div></div>`;
+    <div class="main"><div class="tb"><button class="btn btn-soft d-lg-none" id="burger"><i class="bi bi-list"></i></button><h4 id="ttl"></h4><div class="tb-sp"></div><button class="btn btn-soft me-2" id="pt-install" hidden title="تثبيت التطبيق على الشاشة الرئيسية"><i class="bi bi-phone ms-1"></i><span class="pi-t">تثبيت</span></button><button class="btn btn-soft me-2" id="bell" title="إشعارات الهاتف"><i class="bi bi-bell"></i></button><span class="tb-date"><i class="bi bi-calendar3 ms-1"></i>${esc(new Date().toLocaleDateString(dateLoc(), { weekday: "long", day: "numeric", month: "long" }))}</span></div><div class="page" id="page"></div></div>`;
   $("#out").onclick = logout;
   bindThemeSeg($(".side .foot"));
   bindLangSeg($(".side .foot"));
@@ -113,6 +120,32 @@ function renderShell() {
       e.preventDefault();
       document.querySelector("#side-tgl").click();
     });
+  }
+  // تثبيت تطبيق المدير على الشاشة الرئيسية (مستقل عن تطبيق المندوب)
+  const inst = $("#pt-install");
+  if (inst) {
+    const alone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    const mobileUA = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    inst.hidden = alone() || !mobileUA;
+    inst.onclick = async () => {
+      if (deferredInstall) {
+        try {
+          deferredInstall.prompt();
+          const r = await deferredInstall.userChoice;
+          if (r && r.outcome === "accepted") inst.hidden = true;
+        } catch (e) {}
+        deferredInstall = null;
+        return;
+      }
+      const el = document.createElement("div");
+      el.className = "toast-i inf";
+      el.style.maxWidth = "340px";
+      el.textContent = /iPhone|iPad|iPod/i.test(navigator.userAgent || "")
+        ? "على الآيفون: اضغط زرار المشاركة (المربع بالسهم) ثم «إضافة إلى الشاشة الرئيسية»."
+        : "من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».";
+      document.getElementById("toasts").appendChild(el);
+      setTimeout(() => el.remove(), 8000);
+    };
   }
   $("#bell").onclick = openPushPanel;
   initPush();
@@ -164,7 +197,20 @@ window.addEventListener("pt-perms", () => {
 // مدى التواريخ: نفحص كل دقيقة لو صلاحية بدأت أو انتهت (تتشال لوحدها)
 setInterval(() => { try { window.dispatchEvent(new CustomEvent("pt-perms")); } catch (e) {} }, 60000);
 window.addEventListener("pt-theme", () => { try { if (typeof go === "function" && document.querySelector("#page")) go(); } catch (e) {} });
-window.addEventListener("hashchange", () => { go(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => {
+  // انتقال ناعم بين التبويبات: الصفحة القديمة تخرج، والجديدة تدخل
+  const pg = $("#page");
+  if (pg && pg.firstElementChild) {
+    pg.classList.remove("pg-in"); pg.classList.add("pg-out");
+    setTimeout(() => {
+      pg.classList.remove("pg-out");
+      go();
+      pg.classList.add("pg-in");
+      setTimeout(() => pg.classList.remove("pg-in"), 460);
+    }, 110);
+  } else { go(); }
+  window.scrollTo(0, 0);
+});
 // تحديث حي للصفحة عند وصول بيانات جديدة (بدون إزعاج أثناء الكتابة)
 subscribe(() => {
   clearTimeout(timer);
