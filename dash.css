@@ -422,3 +422,35 @@ html[data-theme=light] .note-bg.mpop{background:rgba(15,27,51,.35)}
 @keyframes owpulse{0%,100%{opacity:.45}50%{opacity:1}}
 .ow-list .empty{padding:18px 0}
 @media (max-width:575px){.ow-rep{display:none}.ow-prog{display:none}.ow-time{display:none}.ow-chips{justify-content:flex-start}}
+
+/* ===== Lamp login V5 ===== */
+.lp-wrap{position:relative;overflow:hidden;background:#05060a !important;flex-direction:row;gap:6vw;--lp-h:0deg}
+.lp-bokeh{position:absolute;inset:0;pointer-events:none;background:
+ radial-gradient(circle at 12% 30%,rgba(255,190,100,.5) 0 3px,transparent 4px),radial-gradient(circle at 30% 70%,rgba(255,190,100,.4) 0 2px,transparent 3px),
+ radial-gradient(circle at 70% 20%,rgba(255,190,100,.45) 0 4px,transparent 5px),radial-gradient(circle at 85% 75%,rgba(255,190,100,.4) 0 3px,transparent 4px),
+ radial-gradient(circle at 55% 55%,rgba(255,190,100,.3) 0 2px,transparent 3px);opacity:0;transition:opacity 1.2s;animation:lpFloat 9s ease-in-out infinite alternate}
+.lp-on .lp-bokeh{opacity:1}
+@keyframes lpFloat{to{transform:translateY(-22px) translateX(10px)}}
+.lp-cone{position:absolute;left:50%;bottom:0;width:90vmin;height:70vmin;transform:translateX(-50%);pointer-events:none;opacity:0;transition:opacity 1.2s;
+ background:radial-gradient(ellipse at 50% 100%,rgba(255,170,80,.38),transparent 65%);filter:hue-rotate(var(--lp-h))}
+.lp-on .lp-cone{opacity:1;animation:lpHue 10s ease-in-out infinite}
+.lp-lamp{position:relative;z-index:2;border:0;background:none;width:min(34vw,230px);cursor:pointer;padding:0;flex:none}
+.lp-svg{width:100%;height:auto;display:block;filter:brightness(.35) saturate(.6);transition:filter 1s}
+.lp-on .lp-svg{filter:brightness(1) saturate(1) drop-shadow(0 0 40px rgba(255,170,70,.65));animation:lpHueF 10s ease-in-out infinite}
+.lp-shade{fill:url(#lpS)}
+.lp-on .lp-shade{animation:lpFlick 4s ease-in-out infinite}
+@keyframes lpFlick{0%,100%{opacity:1}50%{opacity:.93}}
+@keyframes lpHue{0%,30%{--lp-h:0deg;filter:hue-rotate(0deg)}60%,85%{filter:hue-rotate(-35deg)}100%{filter:hue-rotate(0deg)}}
+@keyframes lpHueF{0%,30%{filter:drop-shadow(0 0 40px rgba(255,170,70,.65)) hue-rotate(0deg)}60%,85%{filter:drop-shadow(0 0 40px rgba(255,90,90,.6)) hue-rotate(-35deg)}100%{filter:drop-shadow(0 0 40px rgba(255,170,70,.65)) hue-rotate(0deg)}}
+.login-card.lp-card{position:relative;z-index:2;max-width:380px;background:rgba(255,255,255,.07);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+ border:1px solid rgba(255,220,170,.22);color:#f6ead8;border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.12);
+ opacity:0;transform:translateX(60px);transition:opacity .9s .5s,transform .9s .5s cubic-bezier(.2,.8,.2,1);animation:none}
+.lp-on .login-card.lp-card{opacity:1;transform:none}
+.lp-card .lp-h{color:#fff;text-align:center}.lp-card .lp-sub{color:#e9cfa6;text-align:center;font-style:italic}
+.lp-card .form-label{color:#f1dcb9}
+.lp-card .form-control{background:rgba(0,0,0,.35);border:1px solid rgba(255,220,170,.25);color:#fff}
+.lp-card .form-control:focus{border-color:#ffb766;box-shadow:0 0 0 3px rgba(255,170,80,.25)}
+.lp-card .lp-btn{background:linear-gradient(135deg,#ffb15c,#ff7a3d);border:0;color:#2a1200;font-weight:700;border-radius:12px;animation:lpBtn 10s ease-in-out infinite}
+@keyframes lpBtn{0%,30%{filter:hue-rotate(0deg)}60%,85%{filter:hue-rotate(-35deg) saturate(1.2)}100%{filter:hue-rotate(0deg)}}
+@media(max-width:700px){.lp-wrap{flex-direction:column;gap:0;justify-content:flex-start;padding-top:16px}.lp-lamp{width:34vw;max-width:130px}.login-card.lp-card{transform:translateY(40px);max-width:94vw;padding:22px}.lp-on .login-card.lp-card{transform:none}}
+@media(prefers-reduced-motion:reduce){.lp-wrap *{animation:none !important}}

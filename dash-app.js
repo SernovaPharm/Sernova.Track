@@ -37,12 +37,21 @@ const firstAllowed = () => Object.keys(PAGES).find((k) => canPage(k)) || "overvi
 
 function renderLogin(err = "") {
   const mark = brandMark(state.branding, "login-logo login-logo-img mx-auto mb-3") || `<div class="login-logo mx-auto mb-3">PT</div>`;
-  $("#app").innerHTML = `<div class="login-wrap"><form class="login-card" id="lf"><span id="brand-mark">${mark}</span>
-    <h4 class="text-center fw-bold" style="color:var(--title)" id="brand-name">${esc(state.branding.name)}</h4><p class="text-center text-secondary mb-4">لوحة تحكم المدير</p>
+  const lamp = `<svg viewBox="0 0 240 420" class="lp-svg" aria-hidden="true"><defs><linearGradient id="lpS" x1="0" x2="1"><stop offset="0" stop-color="#6b4a2a"/><stop offset=".5" stop-color="#f2c98a"/><stop offset="1" stop-color="#6b4a2a"/></linearGradient></defs>
+    <g stroke="#b98d55" stroke-width="3" stroke-linecap="round" fill="none"><path d="M120 150 L52 400"/><path d="M120 150 L188 400"/><path d="M120 150 L120 405"/></g>
+    <ellipse cx="120" cy="408" rx="86" ry="7" fill="#000" opacity=".5"/>
+    <path d="M70 40 L170 40 L196 140 L44 140 Z" fill="url(#lpS)" class="lp-shade"/>
+    <g class="lp-ribs" stroke="rgba(60,30,0,.35)" stroke-width="2"><path d="M95 40 L82 140"/><path d="M120 40 L120 140"/><path d="M145 40 L158 140"/></g>
+    <rect x="116" y="140" width="8" height="14" fill="#b98d55"/><circle cx="170" cy="150" r="5" fill="#d9a85f" class="lp-pull"/></svg>`;
+  $("#app").innerHTML = `<div class="login-wrap lp-wrap lp-on" id="lpw"><div class="lp-bokeh"></div><div class="lp-cone"></div>
+    <button type="button" class="lp-lamp" id="lp-lamp" title="💡">${lamp}</button>
+    <form class="login-card lp-card" id="lf"><span id="brand-mark">${mark}</span>
+    <h4 class="fw-bold lp-h" id="brand-name">${esc(state.branding.name)}</h4><p class="lp-sub mb-4">لوحة تحكم المدير</p>
     <label class="form-label fw-bold">البريد الإلكتروني</label><input id="l-e" type="email" class="form-control mb-3" autocomplete="username" required>
     <label class="form-label fw-bold">كلمة المرور</label><input id="l-p" type="password" class="form-control mb-3" autocomplete="current-password" required>
     <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}</div>
-    <button class="btn btn-gold w-100 py-2" id="l-b">دخول</button><div class="mt-3 d-flex justify-content-center">${langSegHtml()}</div></form></div>`;
+    <button class="btn btn-gold w-100 py-2 lp-btn" id="l-b">دخول</button><div class="mt-3 d-flex justify-content-center">${langSegHtml()}</div></form></div>`;
+  $("#lp-lamp").onclick = () => $("#lpw").classList.toggle("lp-on");
   bindLangSeg($("#lf"), () => translateTree($("#app")));
   translateTree($("#app"));
   $("#lf").onsubmit = async e => {
