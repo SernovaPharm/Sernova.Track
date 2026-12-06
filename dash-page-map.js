@@ -104,11 +104,25 @@ export default {
           </div>
           <small class="text-secondary">كل دبوس = موقع سجّله المندوب (بصورته واسمه). اضغط على اسم مندوب بالأعلى للتركيز على مساره.</small>
         </div>
-        <div id="map"></div></div>`;
+        <div class="map-wrap"><div id="map"></div>
+          <div class="map-lock" id="map-lock"><span class="ml-b"><i class="bi bi-hand-index-thumb"></i><b>الخريطة مقفولة</b><span>اضغط عليها عشان تتحرك فيها</span></span></div>
+          <button type="button" class="map-unlock-btn" id="map-unlock-btn" hidden><i class="bi bi-lock-fill ms-1"></i>قفل الخريطة</button>
+        </div></div>`;
     bindFilters(host, f, () => this.render(host), t, weekStartOf);
     const my = ++token;
     if (map) { map.remove(); map = null; }
-    map = L.map("map").setView([27.2579, 33.8116], 6);
+    // v1.53: الخريطة مقفولة — ما بتزومش وما بتتحركش بالماوس غير لما يضغط عليها بنفسه
+    map = L.map("map", { scrollWheelZoom: false, dragging: false, touchZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false }).setView([27.2579, 33.8116], 6);
+    { const lockEl = $("#map-lock", host), unlockBtn = $("#map-unlock-btn", host);
+      const setMapLive = (on) => {
+        if (!map) return;
+        ["scrollWheelZoom", "dragging", "touchZoom", "doubleClickZoom", "boxZoom", "keyboard"].forEach((k) => { const h = map[k]; if (h && h.enable && h.disable) { if (on) h.enable(); else h.disable(); } });
+        if (lockEl) lockEl.hidden = on;
+        if (unlockBtn) unlockBtn.hidden = !on;
+      };
+      if (lockEl) lockEl.onclick = () => setMapLive(true);
+      if (unlockBtn) unlockBtn.onclick = () => setMapLive(false);
+    }
     const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", className: "tl-osm" });
     const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "© Esri" });
     const satLabels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19 });

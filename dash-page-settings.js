@@ -1,10 +1,7 @@
-import { state, cleanupData, saveProduct, deleteProduct, subscribe as stateSub, errText, updateBranding, loadManagers, saveManagers, migrateLoginIndex } from "./dash-data.js";
+import { state, saveProduct, deleteProduct, subscribe as stateSub, errText, updateBranding, loadManagers, saveManagers } from "./dash-data.js";
 import { $, $$, toast, confirmBox, dataTable, skeleton, modal } from "./dash-ui.js";
 import { esc, toDate } from "./shared-utils.js";
 import { compressLogo } from "./shared-branding.js";
-import { firebaseConfig, auth, db } from "./shared-firebase-config.js";
-import { doc, getDoc, setDoc } from "./shared-fb.js";
-import { MATCH_RADIUS_M, MAX_ACCURACY_M, GPS_ATTEMPTS } from "./shared-constants.js";
 
 const ACTIONS = { create_rep: "إنشاء مندوب", update_rep: "تعديل مندوب", rep_status: "تغيير حالة مندوب", reset_pin: "إعادة تعيين PIN", add_doctor: "إضافة طبيب", edit_doctor: "تعديل طبيب", delete_doctor: "حذف طبيب", import_doctors: "استيراد أطباء", reset_ref: "إعادة تعيين موقع مرجعي", reopen_plan: "إعادة فتح خطة", approve_plan: "اعتماد خطة", delete_plan: "حذف خطة", delete_visit: "حذف زيارة", delete_rep: "حذف مندوب", send_note: "إرسال ملاحظة", save_product: "حفظ منتج", save_branding: "حفظ هوية الشركة", delete_product: "حذف منتج", seed_demo: "تحميل بيانات تجريبية", visit: "تسجيل زيارة", submit_plan: "اعتماد خطة", save_draft: "حفظ مسودة", add_doctor_rep: "إضافة طبيب", change_pin: "تغيير PIN" };
 export default {
@@ -12,15 +9,7 @@ export default {
   async render(host) {
     if (host.dataset.built === "1" && host.querySelector("#pr-list")) return;
     host.dataset.built = "1";
-    host.innerHTML = `<div class="row g-3"><div class="col-12"><div class="card-x"><h6>فحص الصلاحيات</h6>
-      <button class="btn btn-soft btn-sm" id="st-diag"><i class="bi bi-shield-check ms-1"></i> فحص الصلاحيات</button><div id="st-diag-out" class="small mt-2"></div></div></div>
-      <div class="col-12"><div class="card-x"><h6>تأمين الدخول</h6>
-      <p class="small text-secondary mb-2">الحسابات العادية بقت بتدخل ببريد مشتق من الكود نفسه، فمستند الفهرسة القديم مش محتاجه. الزر ده يمسح المستندات اللي مش محتاجينها ويسيب بس الحسابات اللي أُعيد تعيين رقمها السري. اضغطه مرة واحدة بعد ما تنشر ملف القواعد الجديد.</p>
-      <button class="btn btn-soft btn-sm" id="st-idx"><i class="bi bi-key ms-1"></i> ترحيل فهرس الدخول</button><div id="st-idx-out" class="small mt-2"></div></div></div>
-      <div class="col-12"><div class="card-x"><h6>تنظيف البيانات</h6>
-      <p class="small text-secondary mb-2">يمسح نهائيًا من قاعدة البيانات كل الخطط والزيارات والإشعارات والسجل القديم التي لا تتبع مندوبًا أو طبيبًا موجودًا الآن. لا يمسّ حسابك ولا الشعار ولا المنتجات ولا المناديب والأطباء الحاليين.</p>
-      <button class="btn btn-danger btn-sm" id="st-clean"><i class="bi bi-trash3 ms-1"></i> تنظيف البيانات القديمة</button><div id="st-clean-out" class="small mt-2"></div></div></div>
-      <div class="col-12"><div class="card-x"><h6>هوية الشركة (تظهر في شاشات الدخول وأعلى التطبيق وعلى التقارير المطبوعة)</h6>
+    host.innerHTML = `<div class="row g-3"><div class="col-12"><div class="card-x"><h6>هوية الشركة (تظهر في شاشات الدخول وأعلى التطبيق وعلى التقارير المطبوعة)</h6>
       <div class="row g-3 align-items-end">
         <div class="col-md-5"><label class="form-label">اسم الشركة / التطبيق</label><input id="br-name" class="form-control" maxlength="60" value="${esc(state.branding.name)}" placeholder="مثال: سرنوفا فارما"></div>
         <div class="col-md-4"><label class="form-label">الشعار (PNG أو JPG — يُضغط تلقائيًا)</label><input type="file" id="br-file" accept="image/*" class="form-control"></div>
@@ -86,38 +75,6 @@ export default {
         toast("تم حفظ هوية الشركة", "ok");
       } catch (x) { toast(errText(x), "err"); }
       b.disabled = false;
-    };
-    $("#st-clean", host).onclick = async () => {
-      if (!(await confirmBox("سيتم مسح كل الخطط والزيارات والإشعارات والسجل القديم التي لا تتبع مندوبًا أو طبيبًا موجودًا. لا يمكن التراجع. متابعة؟", "مسح نهائي", true))) return;
-      const b = $("#st-clean", host), out = $("#st-clean-out", host); b.disabled = true;
-      try {
-        const c = await cleanupData(m => out.textContent = m);
-        out.innerHTML = `<span class="text-success">تم المسح: ${c.plans} خطة، ${c.visits} زيارة، ${c.notifs} إشعار، ${c.logs} سجل${c.plansFixed ? "، وتنظيف " + c.plansFixed + " خطة من أطباء محذوفين" : ""}.</span>`;
-        toast("تم تنظيف البيانات", "ok");
-      } catch (e) { out.innerHTML = `<span class="text-danger">${esc(errText(e))}</span>`; }
-      b.disabled = false;
-    };
-    $("#st-idx", host).onclick = async () => {
-      const b = $("#st-idx", host), out = $("#st-idx-out", host); b.disabled = true;
-      try {
-        const r = await migrateLoginIndex(m => out.textContent = m);
-        out.innerHTML = `<span class="${r.errors ? "text-danger" : "text-success"}">تم: مسح ${r.removed} مستند قديم، سيبنا ${r.kept} حساب محتاج فهرسة${r.errors ? "، وفشل " + r.errors : ""}.</span>`;
-        toast("تم ترحيل فهرس الدخول", "ok");
-      } catch (e) { out.innerHTML = `<span class="text-danger">${esc(errText(e))}</span>`; }
-      b.disabled = false;
-    };
-    $("#st-diag", host).onclick = async () => {
-      const out = $("#st-diag-out", host), rows = [], row = (ok, t) => rows.push(`<div class="${ok ? "text-success" : "text-danger"}"><i class="bi bi-${ok ? "check-circle" : "x-circle"} ms-1"></i>${esc(t)}</div>`);
-      out.innerHTML = "جاري الفحص...";
-      const u = auth.currentUser; row(!!u, "حساب الدخول: " + (u ? u.email + " (uid: " + u.uid + ")" : "غير مسجل"));
-      try {
-        const pr = await getDoc(doc(db, "profiles", u.uid));
-        if (!pr.exists()) row(false, "ملف المدير غير موجود في profiles بالمعرّف: " + u.uid + " (يجب أن يكون اسم المستند هو uid بالظبط)");
-        else { const r = pr.data().role; row(String(r).trim().toLowerCase() === "manager", "قيمة role في ملف المدير: [" + r + "] " + (String(r).trim().toLowerCase() === "manager" ? "" : "(يجب أن تكون manager)")); }
-      } catch (e) { row(false, "قراءة ملف المدير فشلت: " + (e.code || e.message)); }
-      try { await getDoc(doc(db, "settings", "branding")); row(true, "قراءة هوية الشركة: تعمل"); } catch (e) { row(false, "قراءة هوية الشركة مرفوضة: " + (e.code || e.message) + " (قواعد Firestore المنشورة قديمة. انشر ملف firestore.rules الجديد)"); }
-      try { await setDoc(doc(db, "settings", "branding"), { name: state.branding.name || "PharmaTrack" }, { merge: true }); row(true, "كتابة هوية الشركة: تعمل"); } catch (e) { row(false, "كتابة هوية الشركة مرفوضة: " + (e.code || e.message) + " (انشر ملف firestore.rules الجديد وتأكد من ملف المدير)"); }
-      out.innerHTML = rows.join("");
     };
   }
 };
