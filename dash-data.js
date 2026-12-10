@@ -40,6 +40,10 @@ export const areasAllowed = () => areaListPerm(state.perms);
 /* ---------- الدخول ---------- */
 export const login = (email, pass) => signInWithEmailAndPassword(auth, email.trim(), pass);
 export function logout() { stop(); return signOut(auth); }
+// رسالة توضيحية تظهر مرة واحدة على شاشة الدخول (جلسة قديمة/دور غير مناسب) بدل خطأ أحمر
+let pendingNotice = "";
+export const peekNotice = () => pendingNotice;
+export const clearNotice = () => { pendingNotice = ""; };
 export function watchAuth(onUser, onNone, onError) {
   return onAuthStateChanged(auth, async u => {
     if (!u) { stop(); return onNone(); }
@@ -47,12 +51,19 @@ export function watchAuth(onUser, onNone, onError) {
       const p = await getDoc(doc(db, "profiles", u.uid));
       const role = p.exists() ? String(p.data().role ?? "").trim().toLowerCase() : "";
       if (!p.exists() || (role !== "manager" && role !== "supervisor")) {
-        await signOut(auth);
-        throw new Error(p.exists()
-          ? `الحساب ${u.email} له مستند profiles لكن حقل role قيمته "${p.data().role ?? "فارغ"}" وليس manager أو supervisor. صحّح القيمة.`
-          : `الحساب ${u.email} (UID: ${u.uid}) ليس له مستند في مجموعة profiles. أنشئ مستندًا معرّفه (Document ID) هو هذا الـ UID بالضبط، وبه الحقل role = manager.`);
+        // جلسة قديمة على نفس الجهاز (غالبًا من تطبيق المندوب): نخرج منها بهدوء ونرجّع شاشة الدخول
+        // برسالة توضيحية، مش خطأ أحمر قبل ما المستخدم يكتب أي حاجة.
+        const email = u.email || "";
+        const isRep = p.exists() && role === "rep";
+        pendingNotice = isRep
+          ? `الحساب ${email} مسجّل على الجهاز كحساب مندوب، ولوحة التحكم بتفتح بحساب المدير. ادخل ببريد المدير وكلمة المرور.`
+          : p.exists()
+            ? `الحساب ${email} دوره "${p.data().role ?? "فارغ"}" — دخول لوحة التحكم يحتاج حساب مدير.`
+            : `الحساب ${email} مش مربوط بحساب مدير. ادخل بحساب المدير.`;
+        await signOut(auth); stop();
+        return onNone();
       }
-      state.uid = u.uid; state.me = { email: u.email, name: p.data().name || (role === "supervisor" ? "المشرف" : "المدير"), role };
+      pendingNotice = ""; state.uid = u.uid; state.me = { email: u.email, name: p.data().name || (role === "supervisor" ? "المشرف" : "المدير"), role };
       start(); onUser(state.me);
     } catch (e) { stop(); onError(e); }
   });

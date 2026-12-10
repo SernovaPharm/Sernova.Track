@@ -1,6 +1,6 @@
 import { state, visitsRange, deleteVisit, errText } from "./dash-data.js";
 import { visitsIn } from "./dash-analytics.js";
-import { $, filterBar, bindFilters, dataTable, skeleton, locBadge, exportXlsx, toast, confirmBox } from "./dash-ui.js";
+import { $, filterBar, bindFilters, dataTable, skeleton, locBadge, exportXlsx, toast, confirmBox, whoRep, whoDoc, whoRepT, whoDocT } from "./dash-ui.js";
 import { esc, normText, fmtShortDate, fmtTime, fmtDist, weekStartOf, mapsLink } from "./shared-utils.js";
 import { LOC_STATUS, VISIT_KIND, VISIT_TYPE } from "./shared-constants.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
@@ -33,8 +33,8 @@ export default {
       dataTable($("#v-tbl", host), [
         { t: "التاريخ", render: v => esc(fmtShortDate(v.dayKey)), val: v => v.dayKey + (v.deviceTime || "") },
         { t: "الوقت", render: v => fmtTime(v.deviceTime), val: v => v.deviceTime || "" },
-        { t: "المندوب", render: v => esc(v.repName), val: v => v.repName },
-        { t: "الطبيب", render: v => `<b>${esc(v.doctorName)}</b>`, val: v => v.doctorName },
+        { t: "المندوب", render: v => whoRepT(v.repName), val: v => v.repName },
+        { t: "الطبيب", render: v => whoDocT(v.doctorName, v.specialty || ""), val: v => v.doctorName },
         { t: "المنطقة", render: v => esc(v.area), val: v => v.area },
         { t: "الحالة", render: v => `<span class="badge-soft b-navy">${VISIT_KIND[v.kind]}</span>`, val: v => v.kind },
         { t: "فردية/مزدوجة", render: v => v.visitType === "double" ? `<span class="badge-soft b-gold">مزدوجة${v.withManager ? " · " + esc(v.withManager) : ""}</span>` : "فردية", val: v => v.visitType || "single" },

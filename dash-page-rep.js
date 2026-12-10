@@ -1,6 +1,6 @@
 import { state, setRepStatus, resetPin, deleteRep, sendNote, errText } from "./dash-data.js";
 import { summarize } from "./dash-analytics.js";
-import { $, $$, modal, toast, confirmBox, dataTable, skeleton, locBadge, repAvatar } from "./dash-ui.js";
+import { $, $$, modal, toast, confirmBox, dataTable, skeleton, locBadge, repAvatar, whoDoc, whoDocT } from "./dash-ui.js";
 import { esc, fmtShortDate, fmtTime, weekStartOf, addDays } from "./shared-utils.js";
 import { DAYS, VISIT_KIND, VISIT_TYPE, PIN_LENGTH } from "./shared-constants.js";
 import { today, isReady } from "./dash-common.js";
@@ -45,7 +45,7 @@ export default {
       body.innerHTML = `<div class="card-x"><div id="rv-tbl"></div></div>`;
       dataTable($("#rv-tbl", body), [
         { t: "التاريخ", render: v => `${esc(fmtShortDate(v.dayKey))} ${fmtTime(v.deviceTime)}`, val: v => v.dayKey },
-        { t: "الطبيب", render: v => esc(v.doctorName), val: v => v.doctorName },
+        { t: "الطبيب", render: v => whoDocT(v.doctorName, v.specialty || ""), val: v => v.doctorName },
         { t: "المنطقة", render: v => esc(v.area || "—") },
         { t: "النوع", render: v => (VISIT_KIND[v.kind] || "") + (v.visitType === "double" ? ` · <span class="badge-soft b-gold">مزدوجة${v.withManager ? " " + esc(v.withManager) : ""}</span>` : "") },
         { t: "الموقع", render: v => locBadge(v) }], vs, { onRow: visitDetail, sortIdx: 0, sortDir: -1, pageSize: 15 });

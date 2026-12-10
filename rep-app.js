@@ -1,4 +1,4 @@
-import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken, syncDeviceToken, can } from "./rep-data.js";
+import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken, syncDeviceToken, can, peekNotice } from "./rep-data.js";
 import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu, avatarHtml } from "./rep-views.js";
 import { applyDir, translateTree, dateLoc, t } from "./shared-i18n.js";
 applyDir();
@@ -42,13 +42,14 @@ window.addEventListener("pt-perms", () => {
   toast("تم تحديث صلاحياتك", "inf", 3000);
 });
 
-function renderLogin(err = "") {
+function renderLogin(err = "", notice = "") {
+  if (!notice) notice = peekNotice();
   const mark = brandMark(state.branding, "logo brand-img") || `<div class="logo">PT</div>`;
   $("#app").innerHTML = `<div class="login"><button class="iconbtn themebtn login-theme" data-themebtn title="المظهر"><i class="bi bi-circle-half"></i></button><span id="brand-mark">${mark}</span><h1 id="brand-name">${esc(state.branding.name)}</h1><p>تطبيق المندوب</p>
     <form class="box" id="lf" autocomplete="off">
       <label class="form-label fw-bold">كود المندوب</label><input id="l-code" class="form-control mb-3" autocapitalize="off" autocomplete="username" placeholder="مثال: R001">
       <label class="form-label fw-bold">الرقم السري</label><input id="l-pin" type="password" inputmode="numeric" maxlength="12" class="form-control pin mb-3" autocomplete="current-password" placeholder="••••••">
-      <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}</div>
+      <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}${notice ? `<div class="login-note py-2 small">${esc(notice)}</div>` : ""}</div>
       <button class="btn btn-gold w-100 py-2" id="l-btn">دخول</button></form></div>`;
   $("#lf").onsubmit = async e => {
     e.preventDefault(); const b = $("#l-btn"); b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';

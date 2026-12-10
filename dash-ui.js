@@ -37,7 +37,8 @@ export function modal(title, body, { size = "", footer = "", onMount } = {}) {
   const wrap = document.createElement("div");
   wrap.className = "modal fade"; wrap.tabIndex = -1;
   wrap.innerHTML = `<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable ${size}"><div class="modal-content">
-    <div class="modal-header"><h5 class="modal-title">${title}</h5><button type="button" class="btn-close ms-0 me-auto" data-bs-dismiss="modal"></button></div>
+    <button type="button" class="m-x" data-bs-dismiss="modal" aria-label="إغلاق" title="إغلاق"><i class="bi bi-x-lg"></i></button>
+    <div class="modal-header"><h5 class="modal-title">${title}</h5></div>
     <div class="modal-body">${body}</div>${footer ? `<div class="modal-footer border-0">${footer}</div>` : ""}</div></div>`;
   $("#modal-root").appendChild(wrap);
   const m = new bootstrap.Modal(wrap);
@@ -110,7 +111,7 @@ export function destroyCharts() { charts.forEach(c => c.destroy()); charts.clear
 // شريط فلاتر مشترك: المندوب، المنطقة، الفترة
 export function filterBar({ reps, areas, f, presets = true, extra = "" }) {
   return `<div class="card-x"><div class="filters">
-    <div><label>المندوب</label><select class="form-select" id="f-rep"><option value="">كل المناديب</option>${reps.map(r => `<option value="${r.id}" ${f.rep === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
+    <div><label>المندوب</label>${picker({ id: "f-rep", allLabel: "كل المناديب", placeholder: "اكتب اسم المندوب", value: f.rep || "", items: reps.map(r => ({ v: r.id, label: r.name, sub: [r.code, r.area].filter(Boolean).join(" · ") })) })}</div>
     <div><label>المنطقة</label><select class="form-select" id="f-area"><option value="">كل المناطق</option>${areas.map(a => `<option ${f.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
     <div><label>من تاريخ</label><input type="date" class="form-control" id="f-from" value="${f.from}"></div>
     <div><label>إلى تاريخ</label><input type="date" class="form-control" id="f-to" value="${f.to}"></div>
@@ -119,7 +120,8 @@ export function filterBar({ reps, areas, f, presets = true, extra = "" }) {
 }
 export function bindFilters(root, f, onChange, today, weekStartOf) {
   const rd = () => { f.rep = $("#f-rep", root).value; f.area = $("#f-area", root).value; f.from = $("#f-from", root).value || f.from; f.to = $("#f-to", root).value || f.to; if (f.from > f.to) f.to = f.from; };
-  $$("select,input", $(".filters", root)).forEach(i => i.onchange = () => { rd(); onChange(); });
+  $$("select,input[type=date]", $(".filters", root)).forEach(i => i.onchange = () => { rd(); onChange(); });
+  $$("[data-pk]", $(".filters", root)).forEach(box => bindPicker(root, box.dataset.pk, () => { rd(); onChange(); }));
   $$("[data-p]", root).forEach(b => b.onclick = () => {
     f.to = today; f.from = b.dataset.p === "today" ? today : b.dataset.p === "week" ? weekStartOf(today) : today.slice(0, 8) + "01";
     rd2(); onChange(); function rd2() { f.rep = $("#f-rep", root).value; f.area = $("#f-area", root).value; }
@@ -130,3 +132,68 @@ export const repAvatar = (r, size = 40) => r.photo
   ? `<img src="${esc(r.photo)}" alt="" class="d-inline-block rounded-circle" style="width:${size}px;height:${size}px;object-fit:cover;flex-shrink:0">`
   : `<span class="avatar-fb" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .38)}px">${esc((r.name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(""))}</span>`;
 export const pageHead = (title, sub = "", actions = "") => `<div class="ph"><div><h2>${title}</h2>${sub ? `<div class="ph-sub">${sub}</div>` : ""}</div><div class="ph-act">${actions}</div></div>`;
+
+/* ===== v1.54: هوية موحدة للمندوب والدكتور ===== */
+export const ini = (n) => (n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
+export const whoRep = (name, sub = "") => `<span class="who who-rep"><span class="kd-tag kd-tag-rep"><i class="bi bi-person-badge"></i>${esc(t("المندوب"))}</span><span class="kd-av kd-av-rep">${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
+export const whoDoc = (name, sub = "") => `<span class="who who-doc"><span class="kd-tag kd-tag-doc"><i class="bi bi-person-vcard"></i>${esc(t("الدكتور"))}</span><span class="kd-av kd-av-doc">${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
+
+/* v1.55: نسخة الجداول — من غير شريحة الدور لأن عمود الجدول نفسه بيقول الدور */
+export const whoRepT = (name, sub = "") => `<span class="who who-rep"><span class="kd-av kd-av-rep">${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
+export const whoDocT = (name, sub = "") => `<span class="who who-doc"><span class="kd-av kd-av-doc">${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
+
+/* ===== v1.54: قائمة بحث للمناديب/المديرين بدل القائمة المنسدلة الطويلة ===== */
+export function picker({ id, items, value = "", placeholder = "اكتب للبحث", allLabel = "", cls = "" }) {
+  const cur = items.find(x => x.v === value);
+  const label = cur ? cur.label : (!value ? allLabel : "");
+  return `<div class="pk ${cls}" data-pk="${id}">
+    <input type="hidden" id="${id}" value="${esc(value)}">
+    <input type="text" class="form-control pk-in" autocomplete="off" placeholder="${esc(placeholder)}" value="${esc(label)}" aria-label="${esc(placeholder)}">
+    <i class="bi bi-search pk-ic"></i>
+    <div class="pk-list" hidden>
+      ${allLabel ? `<button type="button" class="pk-i" data-v=""><span class="pk-t"><span class="pk-nm">${esc(allLabel)}</span></span></button>` : ""}
+      ${items.map(x => `<button type="button" class="pk-i" data-v="${esc(x.v)}"><span class="kd-av kd-av-rep">${esc(ini(x.label))}</span><span class="pk-t"><span class="pk-nm">${esc(x.label)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`).join("")}
+    </div></div>`;
+}
+
+export function bindPicker(root, id, onChange) {
+  const box = root.querySelector(`[data-pk="${id}"]`); if (!box) return null;
+  const hid = box.querySelector(`#${id}`), inp = box.querySelector(".pk-in"), list = box.querySelector(".pk-list");
+  const items = [...list.querySelectorAll(".pk-i")];
+  const norm = (s) => String(s || "").toLowerCase().replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim();
+  let idx = -1;
+  const place = () => {
+    const r = inp.getBoundingClientRect();
+    list.style.position = "fixed"; list.style.insetInline = "auto";
+    list.style.left = r.left + "px"; list.style.width = r.width + "px";
+    list.style.top = (r.bottom + 4) + "px";
+    list.style.maxHeight = Math.max(140, Math.min(240, window.innerHeight - r.bottom - 16)) + "px";
+  };
+  const open = () => { place(); list.hidden = false; box.classList.add("on"); };
+  window.addEventListener("scroll", () => { if (!list.hidden) place(); }, true);
+  window.addEventListener("resize", () => { if (!list.hidden) place(); });
+  const close = () => { list.hidden = true; box.classList.remove("on"); idx = -1; items.forEach(x => x.classList.remove("on")); };
+  const labelOf = (v) => { const it = items.find(x => x.dataset.v === v); return it ? it.querySelector(".pk-nm").textContent : ""; };
+  const setVal = (v) => { hid.value = v; inp.value = labelOf(v); };
+  const filter = () => {
+    const q = norm(inp.value); let n = 0;
+    items.forEach(it => { const ok = !q || norm(it.textContent).includes(q); it.hidden = !ok; if (ok) n++; });
+    let emp = list.querySelector(".pk-emp");
+    if (!n) { if (!emp) { emp = document.createElement("div"); emp.className = "pk-emp"; emp.textContent = "مفيش نتائج"; list.appendChild(emp); } }
+    else if (emp) emp.remove();
+    open();
+  };
+  const choose = (it) => { setVal(it.dataset.v); close(); onChange && onChange(it.dataset.v); };
+  inp.addEventListener("focus", () => { if (inp.value === labelOf(hid.value)) inp.value = ""; filter(); });
+  inp.addEventListener("input", filter);
+  inp.addEventListener("keydown", (e) => {
+    const vis = items.filter(x => !x.hidden);
+    if (e.key === "Escape") { setVal(hid.value); close(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (list.hidden) return open(); idx = Math.max(0, Math.min(vis.length - 1, idx + (e.key === "ArrowDown" ? 1 : -1))); vis.forEach((x, i) => x.classList.toggle("on", i === idx)); if (vis[idx]) vis[idx].scrollIntoView({ block: "nearest" }); return; }
+    if (e.key === "Enter") { e.preventDefault(); const pick = vis[idx >= 0 ? idx : 0]; if (pick) choose(pick); }
+  });
+  items.forEach(it => it.addEventListener("mousedown", (e) => { e.preventDefault(); choose(it); }));
+  box.addEventListener("focusout", () => setTimeout(() => { if (!box.contains(document.activeElement)) { setVal(hid.value); close(); } }, 150));
+  setVal(hid.value);
+  return { get value() { return hid.value; }, set value(v) { setVal(v); } };
+}

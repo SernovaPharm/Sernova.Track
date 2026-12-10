@@ -207,3 +207,6 @@ html[data-theme=light] .note-bg.mpop{background:rgba(15,27,51,.35)}
 #print-root .pr-tbl.pr-wide{font-size:7.8pt}
 #print-root .pr-tbl.pr-wide th,#print-root .pr-tbl.pr-wide td{padding:2px 4px}
 #print-root .pr-foot{border-top:1px solid #333;color:#333;font-size:8.5pt;margin-top:14px;padding-top:5px;text-align:center}
+
+/* v1.56: رسالة توضيحية هادية على شاشة الدخول (مش خطأ أحمر) */
+.login-note{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:inherit;border-radius:10px;padding:8px 12px;line-height:1.5}

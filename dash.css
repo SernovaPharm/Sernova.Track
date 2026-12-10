@@ -605,3 +605,48 @@ html[data-theme=light] body.side-min .side .nav-sec{background:rgba(15,27,51,.10
 .map-lock .ml-b b{font-size:.95rem}
 .map-lock .ml-b span{color:var(--mut)}
 .map-unlock-btn{position:absolute;top:10px;right:10px;z-index:401;border:1px solid var(--line);background:var(--card);color:var(--title);border-radius:10px;padding:6px 10px;font-size:.78rem;font-weight:700;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+
+/* ===== v1.54: نافذة أنيقة + زر إغلاق دائري مستقل على اليسار ===== */
+.modal-content{position:relative;border:2px solid var(--line);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.26);overflow:hidden}
+html[data-theme=dark] .modal-content{border-color:rgba(255,255,255,.12)}
+.modal-header{padding:16px 20px 6px;padding-left:58px;align-items:center}
+.modal-title{font-size:1.02rem;letter-spacing:-.2px}
+.modal-body{padding:12px 20px 18px}
+.modal-footer{border-top:1px solid var(--line);padding:12px 20px;gap:8px}
+.m-x{position:absolute;top:12px;left:12px;z-index:5;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--soft);color:var(--title);display:inline-flex;align-items:center;justify-content:center;font-size:.82rem;line-height:1;padding:0;transition:transform .16s ease,background .16s ease,color .16s ease,box-shadow .16s ease,border-color .16s ease}
+.m-x:hover{background:var(--navy2);color:#fff;border-color:var(--navy2);transform:scale(1.08) rotate(90deg);box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.m-x:active{transform:scale(.9) rotate(90deg);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.m-x:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.m-x{transition:none}.m-x:hover,.m-x:active{transform:none}}
+
+/* ===== v1.54: قائمة بحث للمناديب بدل القائمة الطويلة ===== */
+.pk{position:relative}
+.pk-in{padding-inline-start:32px;padding-inline-end:12px}
+.pk-ic{position:absolute;top:50%;transform:translateY(-50%);inset-inline-start:11px;font-size:.8rem;color:var(--mut);pointer-events:none}
+.pk.on .pk-in{border-color:var(--navy2);box-shadow:0 0 0 3px rgba(63,109,179,.16)}
+.pk-list{position:absolute;z-index:1080;top:calc(100% + 4px);inset-inline:0;max-height:240px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.26);padding:6px}
+.pk-i{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:var(--title);padding:7px 8px;border-radius:9px;text-align:start;font-size:.86rem}
+.pk-i:hover,.pk-i.on{background:var(--soft)}
+.pk-i[hidden]{display:none}
+.pk-t{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.pk-nm{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-t small{font-size:.7rem;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-emp{padding:10px;text-align:center;color:var(--mut);font-size:.8rem}
+.pk .kd-av{width:26px;height:26px;font-size:.68rem}
+@media (max-width:576px){.pk-list{max-height:200px}}
+
+/* ===== v1.54: تمييز المندوب عن الدكتور في كل الشاشات ===== */
+.who{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.who-t{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.who-t b{font-size:.86rem;color:var(--title);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.who-t small{font-size:.7rem;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.who-rep .kd-av-rep{background:var(--navy2);color:#fff}
+.who-doc .kd-av-doc{background:var(--gold);color:#20180a}
+@media (max-width:576px){.who-t b,.who-t small{max-width:118px}}
+
+/* v1.54: شرائح صغيرة داخل الصفوف المدمجة */
+.kd-tag-xs{padding:1px 7px;font-size:.62rem;min-width:0;margin-inline-end:6px;vertical-align:middle}
+.ow-av-rep{background:var(--navy2);color:#fff}
+
+/* v1.56: رسالة توضيحية هادية على شاشة الدخول (مش خطأ أحمر) */
+.login-note{background:var(--soft);border:1px solid var(--line);color:var(--title);border-radius:10px;padding:8px 12px;line-height:1.5}

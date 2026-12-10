@@ -48,8 +48,8 @@ function drawToday(host, t) {
     const kind = VISIT_KIND[v.kind] || VISIT_KIND.planned;
     const kc = v.kind === "unplanned" ? "warn" : v.kind === "late" ? "bad" : "mute";
     const lc = ls.cls === "success" ? "ok" : ls.cls === "danger" ? "bad" : ls.cls === "gold" ? "warn" : "mute";
-    return `<div class="ow-row ow-${sev}"><span class="ow-av">${esc(ini(v.repName))}</span>
-      <div class="ow-main"><b>${esc(v.doctorName || "—")}</b><small>${esc(v.repName || "")} · ${esc(v.area || "")}</small></div>
+    return `<div class="ow-row ow-${sev}"><span class="ow-av ow-av-rep">${esc(ini(v.repName))}</span>
+      <div class="ow-main"><b><span class="kd-tag kd-tag-doc kd-tag-xs"><i class="bi bi-person-vcard"></i>${esc(tr("الدكتور"))}</span>${esc(v.doctorName || "—")}</b><small><span class="kd-tag kd-tag-rep kd-tag-xs"><i class="bi bi-person-badge"></i>${esc(tr("المندوب"))}</span>${esc(v.repName || "")} · ${esc(v.area || "")}</small></div>
       <div class="ow-time"><i class="bi bi-clock"></i>${esc(fmtTime(v.deviceTime))}</div>
       <div class="ow-chips"><span class="ow-pill ow-p-${kc} sm">${esc(kind)}</span><span class="ow-pill ow-p-${lc} sm">${esc(ls.label)}</span></div></div>`;
   }).join("") : `<div class="empty"><i class="bi bi-calendar-check"></i>مفيش زيارات مسجّلة النهارده</div>`;

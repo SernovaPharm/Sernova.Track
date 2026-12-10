@@ -40,7 +40,10 @@ export function compressLogo(file, size = 180) {
   });
 }
 
-// شعار أو المربع الافتراضي PT
+// شعار الشركة لو موجود، وإلا أيقونة التطبيق نفسها
+export const BRAND_ICON = "./icon-192.png";
 export function brandMark(br, cls = "logo") {
-  return br && br.logo ? `<img src="${br.logo}" alt="" class="${cls} brand-img">` : null;
+  const src = br && br.logo ? br.logo : BRAND_ICON;
+  const k = cls.includes("brand-img") ? cls : cls + " brand-img";
+  return `<img src="${src}" alt="" class="${k}">`;
 }

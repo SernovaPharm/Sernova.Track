@@ -2,7 +2,7 @@ import { initUpdate } from "./shared-updater.js";
 import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
 import { applyDir, translateTree, langSegHtml, bindLangSeg, dateLoc } from "./shared-i18n.js";
 applyDir();
-import { watchAuth, login, logout, errText, state, subscribe, initBranding, can } from "./dash-data.js";
+import { watchAuth, login, logout, errText, state, subscribe, initBranding, can, peekNotice } from "./dash-data.js";
 import { $, $$, toast } from "./dash-ui.js";
 import { esc } from "./shared-utils.js";
 import { brandMark } from "./shared-branding.js";
@@ -35,7 +35,8 @@ let lastRaw = "", current = "overview", signedIn = false, timer = null, active =
 const canPage = (k) => (!isSup() || !ADMIN_ONLY.has(k)) && can("pages", k);
 const firstAllowed = () => Object.keys(PAGES).find((k) => canPage(k)) || "overview";
 
-function renderLogin(err = "") {
+function renderLogin(err = "", notice = "") {
+  if (!notice) notice = peekNotice();
   const mark = brandMark(state.branding, "login-logo login-logo-img mx-auto mb-3") || `<div class="login-logo mx-auto mb-3">PT</div>`;
   const lamp = `<svg viewBox="0 0 240 420" class="lp-svg" aria-hidden="true"><defs><linearGradient id="lpS" x1="0" x2="1"><stop offset="0" stop-color="#6b4a2a"/><stop offset=".5" stop-color="#f2c98a"/><stop offset="1" stop-color="#6b4a2a"/></linearGradient></defs>
     <g stroke="#b98d55" stroke-width="3" stroke-linecap="round" fill="none"><path d="M120 150 L52 400"/><path d="M120 150 L188 400"/><path d="M120 150 L120 405"/></g>
@@ -49,7 +50,7 @@ function renderLogin(err = "") {
     <h4 class="fw-bold lp-h" id="brand-name">${esc(state.branding.name)}</h4><p class="lp-sub mb-4">لوحة تحكم المدير</p>
     <label class="form-label fw-bold">البريد الإلكتروني</label><input id="l-e" type="email" class="form-control mb-3" autocomplete="username" required>
     <label class="form-label fw-bold">كلمة المرور</label><input id="l-p" type="password" class="form-control mb-3" autocomplete="current-password" required>
-    <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}</div>
+    <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}${notice ? `<div class="login-note py-2 small">${esc(notice)}</div>` : ""}</div>
     <button class="btn btn-gold w-100 py-2 lp-btn" id="l-b">دخول</button><div class="mt-3 d-flex justify-content-center">${langSegHtml()}</div></form></div>`;
   $("#lp-lamp").onclick = () => $("#lpw").classList.toggle("lp-on");
   bindLangSeg($("#lf"), () => translateTree($("#app")));

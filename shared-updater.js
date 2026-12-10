@@ -9,7 +9,7 @@
 //    عشان كاش المتصفح (10 دقايق على GitHub Pages) ما يرجّعش نفس الملف القديم ويعيد التنبيه.
 //  • لا يلمس سيرفس وركر الإشعارات (push-scope) ولا كاشه ولا اشتراك الإشعارات.
 
-export const APP_BUILD = "1.53";
+export const APP_BUILD = "1.58";
 
 const VURL = "version.json";
 const EVERY = 5 * 60 * 1000;   // فحص دوري

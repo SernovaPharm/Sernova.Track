@@ -79,17 +79,24 @@ export async function changePin(oldPin, newPin) {
 }
 
 // يتحقق من الدور والحالة ثم يبدأ الاستماع للبيانات
+let pendingNotice = "";
+export const peekNotice = () => pendingNotice;
+export const clearNotice = () => { pendingNotice = ""; };
 export function watchAuth(onUser, onNone, onError) {
   return onAuthStateChanged(auth, async u => {
     if (!u) { stopListeners(); return onNone(); }
     try {
       const p = await getDoc(doc(db, "profiles", u.uid));
       if (!p.exists()) throw new Error("هذا الحساب غير مفعّل. تواصل مع المدير.");
-      if (p.data().role !== "rep") { await signOut(auth); throw new Error("هذا حساب مدير. استخدم لوحة التحكم."); }
+      if (p.data().role !== "rep") {
+        pendingNotice = "الحساب المسجّل على الجهاز حساب مدير. تطبيق المندوب بيفتح بكود المندوب والرقم السري.";
+        await signOut(auth); stopListeners();
+        return onNone();
+      }
       const r = await getDoc(doc(db, "users", p.data().repId));
       if (!r.exists()) throw new Error("بيانات المندوب غير موجودة.");
       if (r.data().status !== "active") { await signOut(auth); throw new Error("حسابك موقوف. تواصل مع المدير."); }
-      state.uid = u.uid; state.repId = p.data().repId; state.rep = { id: r.id, ...r.data() };
+      pendingNotice = ""; state.uid = u.uid; state.repId = p.data().repId; state.rep = { id: r.id, ...r.data() };
       startListeners(); onUser(state.rep);
     } catch (e) { stopListeners(); onError(e); }
   });

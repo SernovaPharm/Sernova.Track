@@ -432,7 +432,7 @@ export function openMenu() {
       openSheet(`<h5 class="fw-bold mb-3"><i class="bi bi-phone ms-1"></i> تثبيت التطبيق</h5>
         <div class="nitem"><i class="bi bi-android2"></i><div><div class="nt">أندرويد (كروم)</div><small>اضغط قائمة النقاط ⋮ أعلى المتصفح ثم "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".</small></div></div>
         <div class="nitem"><i class="bi bi-apple"></i><div><div class="nt">آيفون (سفاري)</div><small>اضغط زرار المشاركة (مربع بسهم لأعلى) ثم "إضافة إلى الشاشة الرئيسية" ثم "إضافة".</small></div></div>
-        <div class="nitem"><i class="bi bi-laptop"></i><div><div class="nt">كمبيوتر</div><small>من شريط العنوان اضغط أيقونة التثبيت، أو من قائمة المتصفح "تثبيت PharmaTrack".</small></div></div>
+        <div class="nitem"><i class="bi bi-laptop"></i><div><div class="nt">كمبيوتر</div><small>من شريط العنوان اضغط أيقونة التثبيت، أو من قائمة المتصفح "تثبيت سيرنوفا تراك".</small></div></div>
         <button class="btn btn-soft w-100 mt-2" data-close>فهمت</button>`);
     };
     const pf = $("#m-photofile", sh);

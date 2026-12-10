@@ -2,7 +2,7 @@ import { dateLoc } from "./shared-i18n.js";
 import { printReport as kitPrint, periodLine } from "./shared-reportkit.js";
 import { state, visitsRange, plansRange, can } from "./dash-data.js";
 import { plannedIn, doneKeySet, isDone, dateRange, summarize, byRep } from "./dash-analytics.js";
-import { $, dataTable, exportXlsx, skeleton, empty } from "./dash-ui.js";
+import { $, dataTable, exportXlsx, skeleton, empty, picker, bindPicker, whoRep, whoDoc, whoRepT, whoDocT } from "./dash-ui.js";
 import { esc, fmtShortDate, fmtTime, fmtDist, weekStartOf, addDays, pct, toDate, S } from "./shared-utils.js";
 import { LOC_STATUS, VISIT_KIND, VISIT_TYPE } from "./shared-constants.js";
 import { repsList, areasList, today, isReady } from "./dash-common.js";
@@ -78,13 +78,14 @@ export default {
     host.innerHTML = `<div class="card-x"><div class="filters">
       <div style="flex:2"><label>نوع التقرير</label><select id="rp-t" class="form-select">${typesNow().map((k) => `<option value="${k}" ${st.type === k ? "selected" : ""}>${TYPES[k]}</option>`).join("")}</select></div>
       <div><label>التاريخ</label><input type="date" id="rp-d" class="form-control" value="${st.date}"></div>
-      <div><label>المندوب</label><select id="rp-r" class="form-select"><option value="">الكل</option>${repsList().map(r => `<option value="${r.id}" ${st.rep === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
+      <div><label>المندوب</label>${picker({ id: "rp-r", allLabel: "الكل", value: st.rep || "", placeholder: "اكتب اسم المندوب", items: repsList().map(r => ({ v: r.id, label: r.name, sub: [r.code, r.area].filter(Boolean).join(" · ") })) })}</div>
       <div><label>المنطقة</label><select id="rp-a" class="form-select"><option value="">الكل</option>${areasList().map(a => `<option ${st.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
       <div style="flex:none"><button class="btn btn-gold px-4" id="rp-go"><i class="bi bi-bar-chart ms-1"></i> عرض التقرير</button></div></div>
       <div class="small text-secondary mt-2" id="rp-hint"></div></div><div id="rp-out">${empty("bi-file-earmark-bar-graph", "اختر نوع التقرير ثم اضغط عرض التقرير")}</div>`;
     const hint = () => { const [a, b] = range(); $("#rp-hint", host).textContent = `الفترة: ${a} إلى ${b}`; };
     hint();
-    ["rp-t", "rp-d", "rp-r", "rp-a"].forEach(id => $("#" + id, host).onchange = () => { st.type = $("#rp-t", host).value; st.date = $("#rp-d", host).value || st.date; st.rep = $("#rp-r", host).value; st.area = $("#rp-a", host).value; hint(); });
+    ["rp-t", "rp-d", "rp-a"].forEach(id => $("#" + id, host).onchange = () => { st.type = $("#rp-t", host).value; st.date = $("#rp-d", host).value || st.date; st.rep = $("#rp-r", host).value; st.area = $("#rp-a", host).value; hint(); });
+    bindPicker(host, "rp-r", v => { st.rep = v; hint(); });
     $("#rp-go", host).onclick = async () => {
       const out = $("#rp-out", host); out.innerHTML = skeleton(2);
       try {
@@ -92,7 +93,8 @@ export default {
         out.innerHTML = `<div class="card-x"><div class="d-flex justify-content-between align-items-center mb-3"><h6 class="mb-0">${TYPES[st.type]} <small class="text-secondary">(${rep.from} إلى ${rep.to})</small></h6>
           <div class="d-flex gap-2 no-print">${can("actions", "print") ? `<button class="btn btn-soft" id="rp-print"><i class="bi bi-printer ms-1"></i> طباعة A4</button>` : ""}${can("actions", "export") ? `<button class="btn btn-navy" id="rp-x"><i class="bi bi-file-earmark-excel ms-1"></i> تصدير Excel</button>` : ""}</div></div>
           ${rep.parts.map((p, i) => `<h6 class="mt-3">${p.name} <span class="badge-soft b-navy">${p.rows.length}</span></h6><div id="rp-p${i}"></div>`).join("")}</div>`;
-        rep.parts.forEach((p, i) => dataTable($("#rp-p" + i, out), p.headers.map((h, c) => ({ t: h, render: r => esc(r[c] ?? ""), val: r => r[c] })), p.rows, { pageSize: 30 }));
+        const WHO = { "المندوب": "rep", "الطبيب": "doc" };
+        rep.parts.forEach((p, i) => dataTable($("#rp-p" + i, out), p.headers.map((h, c) => ({ t: h, render: r => { const k = WHO[h], v = r[c] ?? ""; if (k === "rep" && v) return whoRepT(v); if (k === "doc" && v) return whoDocT(v); return esc(v); }, val: r => r[c] })), p.rows, { pageSize: 30 }));
         const xb = $("#rp-x", out); if (xb) xb.onclick = () => exportXlsx(`${TYPES[st.type]}-${rep.from}.xlsx`, rep.parts);
         const pb = $("#rp-print", out); if (pb) pb.onclick = () => kitPrint({ title: TYPES[st.type], meta: [periodLine(rep.from, rep.to)], parts: rep.parts, brand: state.branding });
       } catch (e) { out.innerHTML = `<div class="alert alert-danger">تعذر تجهيز التقرير: ${esc(e.message)}</div>`; }

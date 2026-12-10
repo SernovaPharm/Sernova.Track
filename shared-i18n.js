@@ -269,7 +269,7 @@ const EN = {
   "فهمت": "Got it", "أندرويد (كروم)": "Android (Chrome)", "آيفون (سفاري)": "iPhone (Safari)", "كمبيوتر": "Computer",
   "اضغط قائمة النقاط ⋮ أعلى المتصفح ثم \"تثبيت التطبيق\" أو \"إضافة إلى الشاشة الرئيسية\".": "Tap the ⋮ menu at the top of the browser then \"Install app\" or \"Add to home screen\".",
   "اضغط زرار المشاركة (مربع بسهم لأعلى) ثم \"إضافة إلى الشاشة الرئيسية\" ثم \"إضافة\".": "Tap the share button (square with arrow up) then \"Add to Home Screen\" then \"Add\".",
-  "من شريط العنوان اضغط أيقونة التثبيت، أو من قائمة المتصفح \"تثبيت PharmaTrack\".": "From the address bar tap the install icon, or from the browser menu \"Install PharmaTrack\".",
+  "من شريط العنوان اضغط أيقونة التثبيت، أو من قائمة المتصفح \"تثبيت سيرنوفا تراك\".": "From the address bar tap the install icon, or from the browser menu \"Install Sernova Track\".",
   "اسم الطبيب *": "Doctor name *", "المنطقة *": "Area *", "رقم الهاتف": "Phone", "العنوان": "Address", "المندوب المسؤول": "Assigned rep",
   "غير مسند": "Unassigned", "الموقع المرجعي:": "Reference location:",
 };
