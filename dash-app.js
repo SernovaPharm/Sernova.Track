@@ -1,6 +1,6 @@
 import { initUpdate } from "./shared-updater.js";
 import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
-import { applyDir, translateTree, langSegHtml, bindLangSeg, dateLoc } from "./shared-i18n.js";
+import { applyDir, translateTree, langSegHtml, bindLangSeg, dateLoc, registerNames } from "./shared-i18n.js";
 applyDir();
 import { watchAuth, login, logout, errText, state, subscribe, initBranding, can, peekNotice } from "./dash-data.js";
 import { $, $$, toast } from "./dash-ui.js";
@@ -137,7 +137,8 @@ function go() {
   lastRaw = raw; active = page;
   $$(".nl").forEach(a => a.classList.toggle("active", a.dataset.k === current));
   $("#ttl").textContent = page.title;
-  try { page.render($("#page"), arg ? decodeURIComponent(arg) : undefined); translateTree($("#page")); translateTree($(".tb")); } catch (e) {
+  try { regNames();
+    page.render($("#page"), arg ? decodeURIComponent(arg) : undefined); translateTree($("#page")); translateTree($(".tb")); } catch (e) {
     console.error(e);
     const pg = $("#page");
     if (pg) pg.innerHTML = `<div class="alert alert-danger"><b>حدث خطأ أثناء عرض هذه الصفحة.</b><br><small>${esc(e && e.message || String(e))}</small></div>`;
@@ -170,8 +171,22 @@ window.addEventListener("hashchange", () => {
   go();
   window.scrollTo(0, 0);
 });
+// كل أسماء الأطباء والمناديب تتسجل عند الترجمة: تفضل عربي في الوضع الإنجليزي
+function regNames() {
+  try {
+    const L = [];
+    (state.doctors ? [...state.doctors.values()] : []).forEach((x) => L.push(x.name));
+    (state.reps ? [...state.reps.values()] : []).forEach((x) => L.push(x.name));
+    (state.managers || []).forEach((x) => L.push(x));
+    (state.visits || []).forEach((v) => { L.push(v.doctorName, v.repName); });
+    (state.plans ? [...state.plans.values()] : []).forEach((p) => L.push(p.repName));
+    registerNames(L.filter(Boolean));
+  } catch (e) {}
+}
+
 // تحديث حي للصفحة عند وصول بيانات جديدة (بدون إزعاج أثناء الكتابة)
 subscribe(() => {
+  regNames();
   clearTimeout(timer);
   timer = setTimeout(() => {
     if (!signedIn) return;

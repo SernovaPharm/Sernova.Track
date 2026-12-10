@@ -30,13 +30,13 @@ function visitRow(v) {
   return `<div class="kd-visit" style="--rc:${repColor(v.repId || v.repName)}">
     <div class="kd-visit-line">
       <span class="kd-tag kd-tag-rep"><i class="bi bi-person-badge"></i>${esc(t("المندوب"))}</span>
-      <span class="kd-av kd-av-rep">${esc(ini(v.repName))}</span>
+      <span class="kd-av kd-av-rep" data-nt>${esc(ini(v.repName))}</span>
       <b class="kd-nm">${esc(v.repName)}</b>
       <span class="kd-when">${esc(fmtShortDate(v.dayKey))} · ${fmtTime(v.deviceTime)}</span>
     </div>
     <div class="kd-visit-line">
       <span class="kd-tag kd-tag-doc"><i class="bi bi-person-vcard"></i>${esc(t("الدكتور"))}</span>
-      <span class="kd-av kd-av-doc">${esc(ini(v.doctorName))}</span>
+      <span class="kd-av kd-av-doc" data-nt>${esc(ini(v.doctorName))}</span>
       <b class="kd-nm">${esc(v.doctorName)}</b>
       <span class="kd-sub2">${esc([v.specialty, v.area].filter(Boolean).join(" · "))}</span>
     </div>
@@ -112,12 +112,12 @@ export function openKpi(kind, ctx) {
       return `<div class="kd-visit">
         <div class="kd-visit-line">
           <span class="kd-tag kd-tag-rep"><i class="bi bi-person-badge"></i>${esc(t("المندوب"))}</span>
-          <span class="kd-av kd-av-rep">${esc(ini(it.repName))}</span><b class="kd-nm">${esc(it.repName || "—")}</b>
+          <span class="kd-av kd-av-rep" data-nt>${esc(ini(it.repName))}</span><b class="kd-nm">${esc(it.repName || "—")}</b>
           <span class="kd-when">${esc(fmtShortDate(it.dayKey))}</span>
         </div>
         <div class="kd-visit-line">
           <span class="kd-tag kd-tag-doc"><i class="bi bi-person-vcard"></i>${esc(t("الدكتور"))}</span>
-          <span class="kd-av kd-av-doc">${esc(ini(it.doctorName))}</span><b class="kd-nm">${esc(it.doctorName)}</b>
+          <span class="kd-av kd-av-doc" data-nt>${esc(ini(it.doctorName))}</span><b class="kd-nm">${esc(it.doctorName)}</b>
           <span class="kd-sub2">${esc(it.area || "")}</span>
         </div>
         <div class="kd-visit-foot"><span class="badge-soft b-${ok ? "success" : late ? "danger" : "secondary"}">${esc(t(ok ? "تمت" : late ? "متأخرة" : "قادمة"))}</span></div>
@@ -141,10 +141,10 @@ export function openKpi(kind, ctx) {
     rows = items.map(it => [it.dayKey, it.repName || "", it.doctorName, it.area || "", Math.round((new Date(ctx.t) - new Date(it.dayKey)) / 864e5)]);
     html = items.length ? items.map(it => `<div class="kd-visit">
         <div class="kd-visit-line"><span class="kd-tag kd-tag-rep"><i class="bi bi-person-badge"></i>${esc(t("المندوب"))}</span>
-          <span class="kd-av kd-av-rep">${esc(ini(it.repName))}</span><b class="kd-nm">${esc(it.repName || "—")}</b>
+          <span class="kd-av kd-av-rep" data-nt>${esc(ini(it.repName))}</span><b class="kd-nm">${esc(it.repName || "—")}</b>
           <span class="kd-when">${esc(fmtShortDate(it.dayKey))}</span></div>
         <div class="kd-visit-line"><span class="kd-tag kd-tag-doc"><i class="bi bi-person-vcard"></i>${esc(t("الدكتور"))}</span>
-          <span class="kd-av kd-av-doc">${esc(ini(it.doctorName))}</span><b class="kd-nm">${esc(it.doctorName)}</b>
+          <span class="kd-av kd-av-doc" data-nt>${esc(ini(it.doctorName))}</span><b class="kd-nm">${esc(it.doctorName)}</b>
           <span class="kd-sub2">${esc(it.area || "")}</span></div>
         <div class="kd-visit-foot"><span class="badge-soft b-danger">${esc(t("متأخرة"))}</span></div></div>`).join("") : emptyRow("لا توجد زيارات متأخرة");
   } else if (kind === "rate") {

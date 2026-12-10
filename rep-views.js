@@ -21,7 +21,7 @@ export function avatarHtml(rep, size = 40) {
   const st = `width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex:none`;
   if (rep?.photo) return `<img src="${rep.photo}" alt="" style="${st}">`;
   const init = (rep?.name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
-  return `<span class="avatar-fb" style="${st};display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:${Math.round(size * .38)}px">${esc(init)}</span>`;
+  return `<span class="avatar-fb" data-nt style="${st};display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:${Math.round(size * .38)}px">${esc(init)}</span>`;
 }
 // يضغط الصورة ويصغّرها إلى مربع صغير بصيغة JPEG
 function compressImage(file, size = 160) {

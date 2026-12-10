@@ -1,6 +1,6 @@
 import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken, syncDeviceToken, can, peekNotice, clearKick } from "./rep-data.js";
 import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu, avatarHtml } from "./rep-views.js";
-import { applyDir, translateTree, dateLoc, t } from "./shared-i18n.js";
+import { applyDir, translateTree, dateLoc, t, registerNames } from "./shared-i18n.js";
 applyDir();
 import { $, $$, toast, openSheet, noteBox } from "./rep-ui.js";
 import "./rep-install.js";
@@ -80,6 +80,7 @@ function renderView() {
   const t = TABS.find(x => x[0] === tab) || TABS[0];
   $$(".bnav button").forEach(b => b.classList.toggle("active", b.dataset.t === t[0]));
   const v = $("#view"); if (!v) return;
+  try { const L = [state.rep && state.rep.name]; (state.doctors ? [...state.doctors.values()] : []).forEach((x) => L.push(x.name)); (state.visits || []).forEach((x) => L.push(x.doctorName, x.repName)); registerNames(L.filter(Boolean)); } catch (e) {}
   const y = window.scrollY; t[3](v); translateTree(v); window.scrollTo(0, y);
 }
 // تحديث حي بدون رعشة: نؤجل إعادة الرسم قليلًا، ونتخطاها أثناء فتح نافذة أو الكتابة أو إخفاء الشاشة

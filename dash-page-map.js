@@ -68,7 +68,7 @@ function openPlace(at, order) {
   const head = `<div class="pm-head">
       <div class="pm-av">${av}</div>
       <div class="pm-id"><div class="pm-name"><span class="kd-tag kd-tag-rep"><i class="bi bi-person-badge"></i>${esc(t("المندوب"))}</span><b>${esc(first.repName)}</b>${tags}</div>
-        <div class="kd-visit-line"><span class="kd-tag kd-tag-doc"><i class="bi bi-person-vcard"></i>${esc(t("الدكتور"))}</span><span class="kd-av kd-av-doc">${esc(iniDoc)}</span><b class="kd-nm">${esc(first.doctorName)}</b><span class="kd-sub2">${esc([first.specialty, d && d.area].filter(Boolean).join(" · "))}</span></div>
+        <div class="kd-visit-line"><span class="kd-tag kd-tag-doc"><i class="bi bi-person-vcard"></i>${esc(t("الدكتور"))}</span><span class="kd-av kd-av-doc" data-nt>${esc(iniDoc)}</span><b class="kd-nm">${esc(first.doctorName)}</b><span class="kd-sub2">${esc([first.specialty, d && d.area].filter(Boolean).join(" · "))}</span></div>
         ${d && d.address ? `<div class="pm-sub">${esc(d.address)}</div>` : ""}</div>
       <div class="pm-cnt"><b>${at.length}</b><span>${esc(t("زيارة"))}</span></div>
     </div>

@@ -3,9 +3,9 @@
 import { translateData, addPhrases } from "./shared-i18n-data.js";
 const KEY = "pt-lang";
 let lang = localStorage.getItem(KEY) || "ar";
+export const getLang = () => lang;
 const listeners = new Set();
 
-export const getLang = () => lang;
 export const dateLoc = () => (lang === "en" ? "en-GB" : "ar-EG-u-nu-latn");
 export const isEn = () => lang === "en";
 export function onLang(fn) { listeners.add(fn); return () => listeners.delete(fn); }
@@ -153,6 +153,37 @@ const EN = {
   // ==== لوحة التحكم ====
   "لوحة تحكم المدير": "Manager dashboard", "الرئيسية": "Overview", "المناديب": "Reps", "الأطباء": "Doctors",
   "الخطط الأسبوعية": "Weekly plans", "الخطة الأسبوعية": "Weekly plan", "الزيارات": "Visits", "الخريطة": "Map", "خريطة المتابعة": "Tracking map",
+  "سليم": "Clean", "مفيش بيانات موقع": "No location data", "تطبيق أندرويد": "Android app", "متصفح آيفون": "iPhone browser", "متصفح أندرويد": "Android browser", "متصفح": "Browser",
+  "موبايل المندوب أبلغ إن الموقع متزوّر (mock location)": "The rep's phone reported a mocked location",
+  "إذن الموقع المزوّر مفعّل على الموبايل": "Mock location is enabled on the phone",
+  "تطبيقات تغيير موقع مثبتة": "Location-changer apps installed",
+  "الموبايل معمول له روت": "The phone is rooted",
+  "تحديد": "Select", "تحديد الكل": "Select all", "إلغاء التحديد": "Clear selection", "خروج من التحديد": "Exit select mode",
+  "علّم على أكثر من عنصر عشان تحذفهم مرة واحدة": "Tick more than one row to delete them together",
+  "علّم على اللي عايز تحذفه": "Tick what you want to delete", "محدد": "selected", "حذف": "Delete", "تأكيد": "Confirm", "إلغاء": "Cancel",
+  "نهائيًا؟": "permanently?", "تم حذف": "Deleted", "تعذر الحذف. حاول تاني.": "Could not delete. Try again.",
+  "أطباء": "doctors", "طبيب واحد": "one doctor", "زيارات": "visits", "زيارة واحدة": "one visit",
+  "بيانات الطبيب بتتشال من القايمة، وسجل زياراته السابقة يبقى محفوظًا.": "The doctor is removed from the list; past visits stay saved.",
+  "الزيارة بتتشال نهائيًا ومش هترجع.": "The visit is deleted permanently and cannot be undone.",
+  "سجل الزيارات": "Visits log", "منها": "of which", "مشكوك في موقعها": "have a suspected location",
+  "كل المناديب": "All reps", "الكل": "All", "دقة مستحيلة: 0 متر": "Impossible accuracy: 0 m",
+  "نفس إحداثيات زيارة سابقة بالظبط": "Exactly the same coordinates as an earlier visit",
+  "نفس الإحداثيات في": "Same coordinates across", "سرعة مستحيلة:": "Impossible speed:", "سرعة غير منطقية:": "Unrealistic speed:",
+  "كم/س بين زيارتين": "km/h between two visits",
+  "التاريخ والوقت": "Date & time", "وقت السيرفر": "Server time", "فتح الموقع في الخريطة": "Open location in Maps",
+  "المنتجات": "Products", "العينات": "Samples", "ملاحظات": "Notes", "كود المندوب": "Rep code", "حالة الزيارة": "Visit status", "العنوان": "Address",
+  "موقع الزيارة مشكوك فيه": "The visit location is suspected", "موقع الزيارة يحتاج مراجعة": "The visit location needs review",
+  "درجة الخطورة": "Risk score", "من 100": "out of 100",
+  "دي مؤشرات احتمالية مش دليل قاطع. راجع مع المندوب قبل ما تعتمد أو ترفض.": "These are likelihood signals, not proof. Check with the rep before approving or rejecting.",
+  "مفيش بيانات موقع مفصّلة للزيارة دي": "No detailed location data for this visit",
+  "الزيارة اتسجلت قبل ما يتفعّل كاشف الفيك لوكيشن، فمفيش قراءة كاملة (ارتفاع/سرعة/وقت القراءة) نحكم منها. المسافة عن العيادة لسه متاحة تحت.": "This visit was recorded before the fake-location detector was enabled, so there is no full reading (altitude/speed/reading time) to judge by. Distance from the clinic is still available below.",
+  "المسافة عن العيادة": "Distance from clinic", "مصدر التسجيل": "Recorded by", "تطبيقات تغيير الموقع": "Location-changer apps",
+  "مفيش": "None", "دقة ضعيفة": "Low accuracy", "الحد": "limit", "م": "m", "المراجعة": "Review",
+  "الشك": "Risk", "المراجعة": "Review", "الشك في الموقع": "Location risk", "حالة الموقع": "Location status", "نوع الزيارة": "Visit type",
+  "برّه الحدود": "Outside zone", "جوّه الحدود": "Inside zone", "موقع مرجعي": "Reference point", "بانتظار المزامنة": "Pending sync", "مفيش بيانات موقع": "No location data",
+  "مشكوك فيه": "Suspected", "يحتاج مراجعة": "Needs review", "قيد المراجعة": "Under review", "تم تأكيد الموقع": "Location confirmed", "تم اعتماد الزيارة": "Visit approved", "مرفوضة": "Rejected",
+  "داخل المنطقة": "Inside zone", "تحتاج مراجعة": "Needs review", "المسافة": "Distance", "المصدر": "Source", "دقة GPS (م)": "GPS accuracy (m)",
+  "فردية/مزدوجة": "Single/Double", "المسافة عن العيادة": "Distance from clinic", "المسافة من العيادة": "Distance from clinic", "درجة": "Score",
   "التقارير": "Reports", "مركز التقارير": "Reports center", "المديرون": "Managers", "الإعدادات": "Settings", "المنتجات": "Products",
   "إضافة مندوب": "Add rep", "تعديل مندوب": "Edit rep", "إنشاء مندوب": "Create rep", "حذف مندوب": "Delete rep",
   "إضافة مشرف": "Add manager", "إضافة مشرف جديد": "Add new manager", "إضافة مدير": "Add manager", "تعديل اسم المشرف": "Edit manager name",
@@ -276,9 +307,35 @@ const EN = {
 
 addPhrases(EN);
 
+/* ---------- أسماء الأطباء والمناديب: تفضل عربي في الوضع الإنجليزي ---------- */
+const NAMES = new Set();
+let nameRe = null;
+const normName = (s) => String(s || "").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/\s+/g, " ").trim();
+const NAME_PREFIX = /^(د\.?|دكتور|دكتورة|الدكتور|الدكتورة|dr\.?)\s*/i;
+export function registerNames(list) {
+  let changed = false;
+  (list || []).forEach((n) => {
+    const v = normName(n);
+    if (v && v.length >= 3 && !NAMES.has(v)) { NAMES.add(v); changed = true; }
+  });
+  if (changed) {
+    const keys = [...NAMES].sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    nameRe = keys.length ? new RegExp("(?<![\u0621-\u06D3])(" + keys.join("|") + ")(?![\u0621-\u06D3])") : null;
+  }
+}
+// هل النص ده اسم طبيب/مندوب؟ لو آه: مايتترجمش ومايتكتبش بحروف لاتينية أبدًا
+export function isNameText(s) {
+  if (!nameRe || typeof s !== "string" || !s) return false;
+  const v = normName(s);
+  if (nameRe.test(v)) return true;
+  const w = v.replace(NAME_PREFIX, "");
+  return w !== v && nameRe.test(w);
+}
+
 // ترجمة نص واحد (لا تغيّر شيئًا في الوضع العربي)
 export function t(s) {
   if (lang === "ar" || typeof s !== "string") return s;
+  if (isNameText(s)) return s;
   return EN[s.trim()] ?? translateData(s);
 }
 
@@ -315,7 +372,10 @@ export function translateTree(root) {
   nodes.forEach(n => {
     const v = n.nodeValue;
     if (!v || !v.trim() || n.parentNode?.closest?.("script,style,textarea")) return;
-    const k = v.trim(), out = EN[k] ?? translateData(k);
+    const k = v.trim();
+    if (n.parentNode?.closest?.("[data-nt]")) return;   // حروف أولى للأسماء وأي عنصر محمي: مايتترجمش
+    if (isNameText(k)) return;                       // أسماء الأطباء والمناديب: تفضل عربي
+    const out = EN[k] ?? translateData(k);
     if (out !== k) { if (!origText.has(n)) origText.set(n, v); n.nodeValue = v.replace(k, out); }
   });
   root.querySelectorAll?.("[placeholder],[title],[aria-label]").forEach(el => {
@@ -385,6 +445,9 @@ export function bindLangSeg(root, after) {
 function translateText(n) {
   const v = n.nodeValue;
   if (!v || !v.trim() || n.parentNode?.closest?.("script,style,textarea")) return;
-  const k = v.trim(), out = EN[k] ?? translateData(k);
+  const k = v.trim();
+  if (n.parentNode?.closest?.("[data-nt]")) return;   // عنصر محمي من الترجمة
+  if (isNameText(k)) return;                         // أسماء الأطباء والمناديب: تفضل عربي
+  const out = EN[k] ?? translateData(k);
   if (out !== k) { if (!origText.has(n)) origText.set(n, v); n.nodeValue = v.replace(k, out); }
 }

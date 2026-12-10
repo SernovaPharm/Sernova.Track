@@ -1,3 +1,4 @@
+import { t } from "./shared-i18n.js";
 // كشف الفيك لوكيشن — علامات مرجّحة مع سبب عربي لكل زيارة.
 // قاعدة أساسية: مفيش حكم من علامة واحدة. كل علامة ليها وزن، والمجموع هو اللي يحدد المستوى.
 // حد الويب: الـ Geolocation API مفيهوش أي علم عن mock، فده احتمال قوي مع سبب واضح، مش دليل قاطع.
@@ -36,7 +37,7 @@ function mockFlags(geo) {
   const out = [];
   if (m.flag) out.push({ code: "native_mock", label: "موبايل المندوب أبلغ إن الموقع متزوّر (mock location)", weight: 100 });
   if (m.mockKey) out.push({ code: "mock_key", label: "إذن الموقع المزوّر مفعّل على الموبايل", weight: 35 });
-  if (m.apps && m.apps.length) out.push({ code: "mock_apps", label: `تطبيقات تغيير موقع مثبتة: ${m.apps.slice(0, 3).join(", ")}`, weight: 40 });
+  if (m.apps && m.apps.length) out.push({ code: "mock_apps", label: `${t("تطبيقات تغيير موقع مثبتة")}: ${m.apps.slice(0, 3).join(", ")}`, weight: 40 });
   if (m.root) out.push({ code: "root_device", label: "الموبايل معمول له روت", weight: 15 });
   return out;
 }
@@ -52,7 +53,7 @@ export function computeRisk(geo, ctx = {}) {
   const hist = (ctx.history || []).filter(h => h && h.geo && num(h.geo.accuracy) != null);
 
   // 1) دقة صفر: قراءة حقيقية ليها هامش دايمًا
-  if (num(acc) != null && acc <= 0) add("zero_accuracy", "دقة مستحيلة: 0 متر", 40);
+  if (num(acc) != null && acc <= 0) add("zero_accuracy", t("دقة مستحيلة: 0 متر"), 40);
 
   // 2) دقة مقربة متكررة بنفس القيمة
   if (acc > 0 && acc % 5 === 0) {
@@ -62,7 +63,7 @@ export function computeRisk(geo, ctx = {}) {
 
   // 3) نفس الإحداثيات بالظبط في زيارات سابقة
   const sameCoord = hist.filter(h => num(h.geo.lat) != null && Math.abs(h.geo.lat - geo.lat) < 1e-6 && Math.abs(h.geo.lon - geo.lon) < 1e-6).length;
-  if (sameCoord >= 1) add("static_coords", sameCoord >= 3 ? `نفس الإحداثيات في ${sameCoord + 1} زيارات` : "نفس إحداثيات زيارة سابقة بالظبط", sameCoord >= 3 ? 35 : 25);
+  if (sameCoord >= 1) add("static_coords", sameCoord >= 3 ? `${t("نفس الإحداثيات في")} ${sameCoord + 1} ${t("زيارات")}` : t("نفس إحداثيات زيارة سابقة بالظبط"), sameCoord >= 3 ? 35 : 25);
 
   // 4) الموقع على نقطة العيادة نفسها (قراءة حقيقية نادرًا ما تيجي على النقطة بالظبط)
   if (ctx.ref && num(ctx.ref.lat) != null) {
@@ -77,8 +78,8 @@ export function computeRisk(geo, ctx = {}) {
     const km = haversine(last.geo.lat, last.geo.lon, geo.lat, geo.lon) / 1000;
     if (dtH > 0.0005 && km > 0.5) {
       const sp = km / dtH;
-      if (sp > 400) add("impossible_speed", `سرعة مستحيلة: ${Math.round(sp)} كم/س بين زيارتين`, 40);
-      else if (sp > 180) add("high_speed", `سرعة غير منطقية: ${Math.round(sp)} كم/س بين زيارتين`, 30);
+      if (sp > 400) add("impossible_speed", `${t("سرعة مستحيلة:")} ${Math.round(sp)} ${t("كم/س بين زيارتين")}`, 40);
+      else if (sp > 180) add("high_speed", `${t("سرعة غير منطقية:")} ${Math.round(sp)} ${t("كم/س بين زيارتين")}`, 30);
     }
   }
 

@@ -3,6 +3,7 @@ import { visitsIn } from "./dash-analytics.js";
 import { $, filterBar, bindFilters, dataTable, skeleton, locBadge, exportXlsx, toast, confirmBox, whoRep, whoDoc, whoRepT, whoDocT } from "./dash-ui.js";
 import { esc, normText, fmtShortDate, fmtTime, fmtDist, weekStartOf, mapsLink } from "./shared-utils.js";
 import { LOC_STATUS, VISIT_KIND, VISIT_TYPE, REVIEW_STATUS } from "./shared-constants.js";
+import { t as tr } from "./shared-i18n.js";
 import { riskForVisit, riskShort } from "./shared-risk.js";
 import { repsList, areasList, newFilters, today, isReady } from "./dash-common.js";
 import { visitDetail } from "./dash-visitdetail.js";
@@ -82,7 +83,7 @@ export default {
         }
       };
       const flagged = rows.filter(v => v._risk.level === "suspect" || v._risk.level === "check").length;
-      $("#v-h", host).innerHTML = `سجل الزيارات (${rows.length})${flagged ? ` — منها <span style="color:var(--bad)">${flagged} مشكوك في موقعها</span>` : ""}`;
+      $("#v-h", host).innerHTML = `${tr("سجل الزيارات")} (${rows.length})${flagged ? ` — ${tr("منها")} <span style="color:var(--bad)">${flagged} ${tr("مشكوك في موقعها")}</span>` : ""}`;
     };
     draw();
     const vPart = () => ({ name: "الزيارات",

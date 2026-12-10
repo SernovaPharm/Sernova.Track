@@ -1,7 +1,7 @@
 import { esc } from "./shared-utils.js";
 import { LOC_STATUS } from "./shared-constants.js";
 
-import { translateTree, t, dateLoc } from "./shared-i18n.js";
+import { translateTree, t, dateLoc, getLang } from "./shared-i18n.js";
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
@@ -87,18 +87,19 @@ export function dataTable(host, cols, rows, { pageSize = 25, onRow, sortIdx = nu
   const noun = (bulk && bulk.noun) || "عناصر";
   const cNoun = (bulk && bulk.confirmNoun) || noun;
   const one = (bulk && bulk.one) || ("عنصر واحد");
-  const count = n => (n === 1 ? one : `${n} من ${cNoun}`);
+  const en = getLang() === "en";
+  const count = n => (n === 1 ? t(one) : (en ? `${n} ${t(cNoun)}` : `${n} من ${cNoun}`));
 
   const bar = () => {
     if (!bulk) return "";
-    if (!mode) return `<div class="dt-bulk no-print"><button class="btn btn-soft btn-sm" data-bulk="on"><i class="bi bi-check2-square ms-1"></i> تحديد</button><span class="dt-hint">علّم على أكثر من عنصر عشان تحذفهم مرة واحدة</span></div>`;
+    if (!mode) return `<div class="dt-bulk no-print"><button class="btn btn-soft btn-sm" data-bulk="on"><i class="bi bi-check2-square ms-1"></i> ${t("تحديد")}</button><span class="dt-hint">${t("علّم على أكثر من عنصر عشان تحذفهم مرة واحدة")}</span></div>`;
     const n = sel.size;
     return `<div class="dt-bulk no-print">
-      <button class="btn btn-soft btn-sm" data-bulk="all">تحديد الكل (${rows.length})</button>
-      <button class="btn btn-soft btn-sm" data-bulk="none">إلغاء التحديد</button>
-      <button class="btn btn-danger btn-sm" data-bulk="del" ${n ? "" : "disabled"}><i class="bi bi-trash ms-1"></i> حذف (${n})</button>
-      <button class="btn btn-soft btn-sm" data-bulk="off">خروج من التحديد</button>
-      <span class="dt-hint">${n ? `${count(n)} محدد` : "علّم على اللي عايز تحذفه"}</span>
+      <button class="btn btn-soft btn-sm" data-bulk="all">${t("تحديد الكل")} (${rows.length})</button>
+      <button class="btn btn-soft btn-sm" data-bulk="none">${t("إلغاء التحديد")}</button>
+      <button class="btn btn-danger btn-sm" data-bulk="del" ${n ? "" : "disabled"}><i class="bi bi-trash ms-1"></i> ${t("حذف")} (${n})</button>
+      <button class="btn btn-soft btn-sm" data-bulk="off">${t("خروج من التحديد")}</button>
+      <span class="dt-hint">${n ? `${count(n)} ${t("محدد")}` : t("علّم على اللي عايز تحذفه")}</span>
     </div>`;
   };
 
@@ -129,16 +130,16 @@ export function dataTable(host, cols, rows, { pageSize = 25, onRow, sortIdx = nu
       if (del) del.onclick = async () => {
         const picked = rows.filter(r => sel.has(String(idOf(r))));
         if (!picked.length) return;
-        const ok = await confirmBox(`حذف ${count(picked.length)} نهائيًا؟${bulk.warn ? " " + bulk.warn : ""}`, "حذف", true);
+        const ok = await confirmBox(`${t("حذف")} ${count(picked.length)} ${t("نهائيًا؟")}${bulk.warn ? " " + t(bulk.warn) : ""}`, t("حذف"), true);
         if (!ok) return;
         del.disabled = true;
         try {
           await bulk.onDelete(picked);
-          toast(`تم حذف ${count(picked.length)}`, "ok");
+          toast(`${t("تم حذف")} ${count(picked.length)}`, "ok");
           sel.clear(); mode = false;
           if (bulk.reload) bulk.reload(); else draw();
         } catch (e) {
-          toast(bulk.errText ? bulk.errText(e) : "تعذر الحذف. حاول تاني.", "err");
+          toast(bulk.errText ? bulk.errText(e) : t("تعذر الحذف. حاول تاني."), "err");
           del.disabled = false;
         }
       };
@@ -201,17 +202,17 @@ export function bindFilters(root, f, onChange, today, weekStartOf) {
 
 export const repAvatar = (r, size = 40) => r.photo
   ? `<img src="${esc(r.photo)}" alt="" class="d-inline-block rounded-circle" style="width:${size}px;height:${size}px;object-fit:cover;flex-shrink:0">`
-  : `<span class="avatar-fb" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .38)}px">${esc((r.name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(""))}</span>`;
+  : `<span class="avatar-fb" data-nt style="width:${size}px;height:${size}px;font-size:${Math.round(size * .38)}px">${esc((r.name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(""))}</span>`;
 export const pageHead = (title, sub = "", actions = "") => `<div class="ph"><div><h2>${title}</h2>${sub ? `<div class="ph-sub">${sub}</div>` : ""}</div><div class="ph-act">${actions}</div></div>`;
 
 /* ===== v1.54: هوية موحدة للمندوب والدكتور ===== */
 export const ini = (n) => (n || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
-export const whoRep = (name, sub = "") => `<span class="who who-rep"><span class="kd-tag kd-tag-rep"><i class="bi bi-person-badge"></i>${esc(t("المندوب"))}</span><span class="kd-av kd-av-rep">${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
-export const whoDoc = (name, sub = "") => `<span class="who who-doc"><span class="kd-tag kd-tag-doc"><i class="bi bi-person-vcard"></i>${esc(t("الدكتور"))}</span><span class="kd-av kd-av-doc">${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
+export const whoRep = (name, sub = "") => `<span class="who who-rep"><span class="kd-tag kd-tag-rep"><i class="bi bi-person-badge"></i>${esc(t("المندوب"))}</span><span class="kd-av kd-av-rep" data-nt>${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
+export const whoDoc = (name, sub = "") => `<span class="who who-doc"><span class="kd-tag kd-tag-doc"><i class="bi bi-person-vcard"></i>${esc(t("الدكتور"))}</span><span class="kd-av kd-av-doc" data-nt>${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
 
 /* v1.55: نسخة الجداول — من غير شريحة الدور لأن عمود الجدول نفسه بيقول الدور */
-export const whoRepT = (name, sub = "") => `<span class="who who-rep"><span class="kd-av kd-av-rep">${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
-export const whoDocT = (name, sub = "") => `<span class="who who-doc"><span class="kd-av kd-av-doc">${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
+export const whoRepT = (name, sub = "") => `<span class="who who-rep"><span class="kd-av kd-av-rep" data-nt>${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
+export const whoDocT = (name, sub = "") => `<span class="who who-doc"><span class="kd-av kd-av-doc" data-nt>${esc(ini(name))}</span><span class="who-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></span>`;
 
 /* ===== v1.54: قائمة بحث للمناديب/المديرين بدل القائمة المنسدلة الطويلة ===== */
 export function picker({ id, items, value = "", placeholder = "اكتب للبحث", allLabel = "", cls = "" }) {
@@ -223,7 +224,7 @@ export function picker({ id, items, value = "", placeholder = "اكتب للبح
     <i class="bi bi-search pk-ic"></i>
     <div class="pk-list" hidden>
       ${allLabel ? `<button type="button" class="pk-i" data-v=""><span class="pk-t"><span class="pk-nm">${esc(allLabel)}</span></span></button>` : ""}
-      ${items.map(x => `<button type="button" class="pk-i" data-v="${esc(x.v)}"><span class="kd-av kd-av-rep">${esc(ini(x.label))}</span><span class="pk-t"><span class="pk-nm">${esc(x.label)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`).join("")}
+      ${items.map(x => `<button type="button" class="pk-i" data-v="${esc(x.v)}"><span class="kd-av kd-av-rep" data-nt>${esc(ini(x.label))}</span><span class="pk-t"><span class="pk-nm">${esc(x.label)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></button>`).join("")}
     </div></div>`;
 }
 
