@@ -3,6 +3,14 @@ import { themeSegHtml, bindThemeSeg } from "./shared-theme.js";
 import { langSegHtml, bindLangSeg } from "./shared-i18n.js";
 import { getInstallEvent, clearInstallEvent } from "./rep-install.js";
 import { getValidPosition } from "./rep-gps.js";
+
+// نص واضح لكل مرحلة من مراحل تحديد الموقع
+const locPhaseTxt = (i, n, ph) => ph === "net"
+  ? "بندور على الموقع من الشبكة (أسرع، دقة أقل)..."
+  : ph === "wait" ? "بنجمع أفضل قراءة ممكنة للموقع..."
+  : `محاولة ${i} من ${n} — بندور على إشارة GPS. خليك في مكان مفتوح لو أمكن.`;
+// في تطبيق أندرويد: نطلب إذن الموقع تاني قبل إعادة المحاولة
+const askLocPerm = () => { try { if (window.AndroidNative && window.AndroidNative.askPermission) window.AndroidNative.askPermission(); } catch (e) {} };
 import { $, $$, toast, openSheet, confirmBox, skeleton, empty, locBadge, chipInput, searchList } from "./rep-ui.js";
 import { stripDr, parseDoctorRows, haversine, esc, dayKeyOf, weekStartOf, addDays, planDayKey, fmtDate, fmtShortDate, fmtTime, fmtDist, pct, normText, mapsLink, dayIndexInWeek, S } from "./shared-utils.js";
 import { DAYS, VISIT_KIND, VISIT_TYPE, MATCH_RADIUS_M, PIN_LENGTH, LOC_STATUS } from "./shared-constants.js";
@@ -169,8 +177,9 @@ function openVisitSheet(doctor, kind, planDate) {
       const card = $("#f-loc", sh), lh = $("#loc-h", sh), ls = $("#loc-s", sh), lgo = $("#loc-go", sh);
       lgo.onclick = async () => {
         lgo.disabled = true; card.className = "loc-card mt-2 busy"; lh.textContent = "جاري تحديد الموقع..."; ls.style.display = "";
+        askLocPerm(); await new Promise(r => setTimeout(r, window.AndroidNative ? 900 : 0));
         try {
-          const p = await getValidPosition((i, n) => { ls.textContent = `محاولة ${i} من ${n}. خليك في مكان مفتوح لو أمكن.`; });
+          const p = await getValidPosition((i, n, ph) => { ls.style.display = ""; ls.textContent = locPhaseTxt(i, n, ph); });
           fix = p; fixAt = Date.now();
           // للمندوب: تأكيد فقط. الدقة والمسافة لا تظهر، والمطابقة تُحسب وتُحفظ داخليًا عند الحفظ
           card.className = "loc-card ok";
@@ -178,7 +187,7 @@ function openVisitSheet(doctor, kind, planDate) {
           ls.textContent = p.lowAccuracy ? "دقة الموقع ضعيفة، سيظهر التنبيه للمدير" : "";
           ls.style.display = p.lowAccuracy ? "" : "none";
           lgo.innerHTML = '<i class="bi bi-arrow-repeat ms-1"></i> تحديث';
-        } catch (e) { fix = null; card.className = "loc-card bad"; lh.textContent = "تعذر تحديد الموقع"; ls.textContent = authErrorText(e); lgo.innerHTML = '<i class="bi bi-arrow-repeat ms-1"></i> إعادة المحاولة'; }
+        } catch (e) { fix = null; card.className = "loc-card bad"; lh.textContent = "تعذر تحديد الموقع"; ls.style.display = ""; ls.textContent = authErrorText(e); lgo.innerHTML = '<i class="bi bi-crosshair ms-1"></i> حدد موقعي تاني'; }
         lgo.disabled = false;
       };
       btn.onclick = async () => {
@@ -188,7 +197,7 @@ function openVisitSheet(doctor, kind, planDate) {
         if (vType === "double" && !withManager) { msg.innerHTML = `<div class="alert alert-danger py-2 mb-0">اختر المدير الذي كان معك في الزيارة</div>`; mgrSel.focus(); return; }
         btn.disabled = true; msg.innerHTML = "";
         try {
-          const pos = (fix && Date.now() - fixAt < 120000) ? fix : await getValidPosition((i, n) => { btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> تحديد الموقع... محاولة ${i} من ${n}`; });
+          const pos = (fix && Date.now() - fixAt < 120000) ? fix : await getValidPosition((i, n, ph) => { btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> ${locPhaseTxt(i, n, ph)}`; });
           btn.innerHTML = `<span class="spinner-border spinner-border-sm ms-1"></span> جاري الحفظ...`;
           const products = prod.get(), samples = samp.get();
           const r = await saveVisit({ doctor, kind, planDate, products, samples, notes, pos, visitType: vType, withManager });

@@ -69,7 +69,10 @@ export default {
       ], rows, {
         onRow: v => visitDetail(v, () => this.render(host)),
         sortIdx: 0, sortDir: -1,
-        rowCls: v => v._risk.level === "suspect" ? "risk-row" : v._risk.level === "check" ? "risk-row-check" : ""
+        rowCls: v => v._risk.level === "suspect" ? "risk-row" : v._risk.level === "check" ? "risk-row-check" : "",
+        bulk: { noun: "زيارات", confirmNoun: "الزيارات", one: "زيارة واحدة", idOf: v => v.id, warn: "الزيارة بتتشال نهائيًا ومش هترجع.",
+          onDelete: async (picked) => { for (const v of picked) await deleteVisit(v.id); },
+          reload: () => this.render(host), errText }
       });
       $("#v-tbl", host).onclick = async e => {
         const d = e.target.closest("[data-del]"); if (!d) return;

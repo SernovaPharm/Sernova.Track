@@ -49,13 +49,28 @@ export function modal(title, body, { size = "", footer = "", onMount } = {}) {
   m.show();
   return api;
 }
+// مودال تأكيد مستقل تمامًا عن Bootstrap: أوفرلاي غامق + كارت في النص + زرارين كبار
 export function confirmBox(msg, okText = "تأكيد", danger = false) {
   return new Promise(res => {
-    let ok = false;
-    const api = modal("تأكيد", `<p class="fw-bold mb-0">${msg}</p>`, {
-      footer: `<button class="btn btn-soft" data-bs-dismiss="modal">إلغاء</button><button class="btn ${danger ? "btn-danger" : "btn-navy"}" id="cf-ok">${okText}</button>`,
-      onMount: w => { $("#cf-ok", w).onclick = () => { ok = true; api.close(); }; w.addEventListener("hidden.bs.modal", () => res(ok)); }
-    });
+    const bg = document.createElement("div");
+    bg.className = "cf-bg";
+    bg.innerHTML = `<div class="cf-card" role="dialog" aria-modal="true" aria-labelledby="cf-t">
+      <div class="cf-ic ${danger ? "cf-bad" : "cf-ok"}"><i class="bi ${danger ? "bi-exclamation-triangle-fill" : "bi-question-lg"}"></i></div>
+      <h5 class="cf-t" id="cf-t">تأكيد</h5>
+      <p class="cf-m">${msg}</p>
+      <div class="cf-b"><button type="button" class="cf-y ${danger ? "cf-danger" : ""}">${okText}</button><button type="button" class="cf-n">إلغاء</button></div>
+    </div>`;
+    document.body.appendChild(bg);
+    translateTree(bg);
+    let fin = false;
+    const end = v => { if (fin) return; fin = true; bg.classList.remove("in"); setTimeout(() => { bg.remove(); res(v); }, 170); };
+    bg.querySelector(".cf-y").onclick = () => end(true);
+    bg.querySelector(".cf-n").onclick = () => end(false);
+    bg.onclick = e => { if (e.target === bg) end(false); };
+    const key = e => { if (e.key === "Escape") { document.removeEventListener("keydown", key); end(false); } };
+    document.addEventListener("keydown", key);
+    requestAnimationFrame(() => bg.classList.add("in"));
+    setTimeout(() => { try { bg.querySelector(".cf-y").focus(); } catch (e) {} }, 80);
   });
 }
 export const skeleton = (n = 4) => `<div class="row g-3">${Array.from({ length: n }, () => '<div class="col-6 col-lg-3"><div class="skel"></div></div>').join("")}</div>`;
@@ -64,8 +79,29 @@ export function locBadge(v) { const s = LOC_STATUS[v.locationStatus] || LOC_STAT
 export function kpi(icon, val, label, cls = "", kind = "") { return `<div class="col-6 col-xl-3"><div class="kpi ${cls} ${kind ? "kpi-click" : ""}" ${kind ? `data-kpi="${kind}" title="${label}"` : ""}><div class="ic"><i class="bi ${icon}"></i></div><div><b>${val}</b><span>${label}</span></div></div></div>`; }
 
 // جدول مع فرز وترقيم صفحات. cols: [{t, render(row), val(row)}]
-export function dataTable(host, cols, rows, { pageSize = 25, onRow, sortIdx = null, sortDir = 1, rowCls = null } = {}) {
-  let sIdx = sortIdx, dir = sortDir, page = 0;
+// bulk: { noun, idOf, warn, onDelete(rows), reload } — وضع «تحديد» لحذف أكثر من عنصر مرة واحدة
+export function dataTable(host, cols, rows, { pageSize = 25, onRow, sortIdx = null, sortDir = 1, rowCls = null, bulk = null } = {}) {
+  let sIdx = sortIdx, dir = sortDir, page = 0, mode = false;
+  const idOf = bulk && bulk.idOf ? bulk.idOf : r => (r && r.id != null ? r.id : "");
+  const sel = new Set();
+  const noun = (bulk && bulk.noun) || "عناصر";
+  const cNoun = (bulk && bulk.confirmNoun) || noun;
+  const one = (bulk && bulk.one) || ("عنصر واحد");
+  const count = n => (n === 1 ? one : `${n} من ${cNoun}`);
+
+  const bar = () => {
+    if (!bulk) return "";
+    if (!mode) return `<div class="dt-bulk no-print"><button class="btn btn-soft btn-sm" data-bulk="on"><i class="bi bi-check2-square ms-1"></i> تحديد</button><span class="dt-hint">علّم على أكثر من عنصر عشان تحذفهم مرة واحدة</span></div>`;
+    const n = sel.size;
+    return `<div class="dt-bulk no-print">
+      <button class="btn btn-soft btn-sm" data-bulk="all">تحديد الكل (${rows.length})</button>
+      <button class="btn btn-soft btn-sm" data-bulk="none">إلغاء التحديد</button>
+      <button class="btn btn-danger btn-sm" data-bulk="del" ${n ? "" : "disabled"}><i class="bi bi-trash ms-1"></i> حذف (${n})</button>
+      <button class="btn btn-soft btn-sm" data-bulk="off">خروج من التحديد</button>
+      <span class="dt-hint">${n ? `${count(n)} محدد` : "علّم على اللي عايز تحذفه"}</span>
+    </div>`;
+  };
+
   const draw = () => {
     let L = rows;
     if (sIdx !== null && cols[sIdx].val) {
@@ -73,14 +109,49 @@ export function dataTable(host, cols, rows, { pageSize = 25, onRow, sortIdx = nu
     }
     const pages = Math.max(1, Math.ceil(L.length / pageSize)); page = Math.min(page, pages - 1);
     const slice = L.slice(page * pageSize, (page + 1) * pageSize);
-    host.innerHTML = rows.length ? `<div class="tbl-wrap"><table class="dt"><thead><tr>${cols.map((c, i) => `<th data-i="${i}" class="${c.cls || ""}">${c.t}${sIdx === i ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
-      <tbody>${slice.map((r, ri) => `<tr data-r="${page * pageSize + ri}" class="${rowCls ? rowCls(r) : ""}" ${onRow ? 'style="cursor:pointer"' : ""}>${cols.map(c => `<td class="${c.cls || ""}">${c.render(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    const allOn = rows.length > 0 && rows.every(r => sel.has(String(idOf(r))));
+    const ck = mode ? `<th class="dt-ck"><input type="checkbox" id="dt-all" ${allOn ? "checked" : ""} title="تحديد الكل"></th>` : "";
+    host.innerHTML = bar() + (rows.length ? `<div class="tbl-wrap"><table class="dt"><thead><tr>${ck}${cols.map((c, i) => `<th data-i="${i}" class="${c.cls || ""}">${c.t}${sIdx === i ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
+      <tbody>${slice.map((r, ri) => { const id = String(idOf(r)); const on = sel.has(id);
+        return `<tr data-r="${page * pageSize + ri}" class="${[rowCls ? rowCls(r) : "", on ? "dt-sel" : ""].filter(Boolean).join(" ")}" ${onRow && !mode ? 'style="cursor:pointer"' : ""}>${mode ? `<td class="dt-ck"><input type="checkbox" class="form-check-input" data-sel="${esc(id)}" ${on ? "checked" : ""}></td>` : ""}${cols.map(c => `<td class="${c.cls || ""}">${c.render(r)}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>
       <div class="d-flex justify-content-between align-items-center mt-2"><small class="text-secondary">${rows.length} سجل</small>
       <div class="btn-group btn-group-sm"><button class="btn btn-soft" data-pg="-1" ${page === 0 ? "disabled" : ""}>السابق</button><span class="btn btn-soft disabled">${page + 1} / ${pages}</span><button class="btn btn-soft" data-pg="1" ${page >= pages - 1 ? "disabled" : ""}>التالي</button></div></div>`
-      : empty("bi-inbox", "لا توجد بيانات");
-    host.querySelectorAll("th").forEach(th => th.onclick = () => { const i = +th.dataset.i; if (!cols[i].val) return; dir = sIdx === i ? -dir : 1; sIdx = i; draw(); });
+      : empty("bi-inbox", "لا توجد بيانات"));
+    host.querySelectorAll("th[data-i]").forEach(th => th.onclick = () => { const i = +th.dataset.i; if (!cols[i].val) return; dir = sIdx === i ? -dir : 1; sIdx = i; draw(); });
     host.querySelectorAll("[data-pg]").forEach(b => b.onclick = () => { page += +b.dataset.pg; draw(); });
-    if (onRow) host.querySelectorAll("tbody tr").forEach(tr => tr.onclick = e => { if (e.target.closest("button,a")) return; onRow(L[+tr.dataset.r]); });
+    if (bulk) {
+      const b = (k) => host.querySelector(`[data-bulk="${k}"]`);
+      const on = b("on"), all = b("all"), none = b("none"), del = b("del"), off = b("off");
+      if (on) on.onclick = () => { mode = true; sel.clear(); draw(); };
+      if (off) off.onclick = () => { mode = false; sel.clear(); draw(); };
+      if (none) none.onclick = () => { sel.clear(); draw(); };
+      if (all) all.onclick = () => { if (sel.size === rows.length) sel.clear(); else rows.forEach(r => sel.add(String(idOf(r)))); draw(); };
+      if (del) del.onclick = async () => {
+        const picked = rows.filter(r => sel.has(String(idOf(r))));
+        if (!picked.length) return;
+        const ok = await confirmBox(`حذف ${count(picked.length)} نهائيًا؟${bulk.warn ? " " + bulk.warn : ""}`, "حذف", true);
+        if (!ok) return;
+        del.disabled = true;
+        try {
+          await bulk.onDelete(picked);
+          toast(`تم حذف ${count(picked.length)}`, "ok");
+          sel.clear(); mode = false;
+          if (bulk.reload) bulk.reload(); else draw();
+        } catch (e) {
+          toast(bulk.errText ? bulk.errText(e) : "تعذر الحذف. حاول تاني.", "err");
+          del.disabled = false;
+        }
+      };
+      const head = host.querySelector("#dt-all");
+      if (head) head.onchange = () => { if (head.checked) rows.forEach(r => sel.add(String(idOf(r)))); else sel.clear(); draw(); };
+      host.querySelectorAll("[data-sel]").forEach(c => c.onchange = () => { const id = c.dataset.sel; if (c.checked) sel.add(id); else sel.delete(id); draw(); });
+    }
+    if (onRow) host.querySelectorAll("tbody tr").forEach(tr => tr.onclick = e => {
+      if (e.target.closest("button,a,input")) return;
+      const r = L[+tr.dataset.r];
+      if (mode) { const id = String(idOf(r)); if (sel.has(id)) sel.delete(id); else sel.add(id); draw(); return; }
+      onRow(r);
+    });
   };
   draw();
 }

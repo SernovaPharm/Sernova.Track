@@ -693,3 +693,32 @@ html[data-theme=dark] .risk-row td{background:rgba(242,112,123,.12)!important}
 .gpin-risk.warn{background:var(--gold);color:#3a2a00}
 .gpin-ring{position:absolute;top:-6px;left:-6px;width:48px;height:48px;border-radius:50%;border:2px solid var(--bad);animation:gpulse 1.7s ease-out infinite;pointer-events:none}
 @keyframes gpulse{0%{transform:scale(.85);opacity:.95}100%{transform:scale(1.45);opacity:0}}
+
+/* وضع التحديد الجماعي في الجداول */
+.dt-bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.dt-hint{font-size:.78rem;color:var(--mut)}
+.dt-ck{width:40px;text-align:center}
+.dt-ck input{width:17px;height:17px;cursor:pointer;accent-color:var(--bad)}
+tr.dt-sel td{background:var(--t-gold)!important}
+
+/* ===== مودال التأكيد (مستقل عن Bootstrap — يشتغل في الداكن والفاتح) ===== */
+.cf-bg{position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(6,14,26,.66);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);opacity:0;transition:opacity .18s ease}
+.cf-bg.in{opacity:1}
+.cf-card{width:min(440px,100%);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.5);padding:26px 22px 20px;text-align:center;transform:translateY(12px) scale(.96);transition:transform .2s cubic-bezier(.2,.85,.3,1)}
+.cf-bg.in .cf-card{transform:none}
+.cf-ic{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:1.45rem}
+.cf-ic.cf-bad{background:var(--t-bad);color:var(--bad)}
+.cf-ic.cf-ok{background:var(--t-gold);color:var(--gold-ink)}
+.cf-t{margin:0 0 8px;font-size:1.1rem;font-weight:800;color:var(--title);letter-spacing:-.2px}
+.cf-m{margin:0 auto 20px;font-size:.95rem;line-height:1.85;color:var(--ink)}
+.cf-b{display:flex;gap:10px}
+.cf-b button{flex:1;border:0;border-radius:14px;padding:13px 10px;font-weight:800;font-size:.97rem;font-family:inherit;cursor:pointer;transition:filter .15s ease,transform .12s ease}
+.cf-b button:active{transform:scale(.98)}
+.cf-y{background:var(--navy2);color:#fff}
+.cf-y:hover{filter:brightness(1.08)}
+.cf-y.cf-danger{background:var(--bad);color:#fff}
+.cf-n{background:var(--soft);color:var(--title);border:1px solid var(--line)}
+.cf-n:hover{filter:brightness(.97)}
+html[data-theme=dark] .cf-y{background:#1E3A63}
+html[data-theme=dark] .cf-y.cf-danger{background:#C0392F;color:#fff}
+@media print{.cf-bg{display:none!important}}

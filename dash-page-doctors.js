@@ -31,7 +31,10 @@ export default {
         { t: "الموقع", render: d => d.refLocation ? '<span class="badge-soft b-gold">مرجعي مسجل</span>' : '<span class="badge-soft b-secondary">لم يُسجل</span>', val: d => d.refLocation ? 1 : 0 },
         { t: "المصدر", render: d => esc(d.source || "—"), val: d => d.source || "" },
         { t: "تاريخ الإضافة", render: d => d.createdAt ? esc(fmtShortDate(dayKeyOf(toDate(d.createdAt)))) : "—", val: d => toDate(d.createdAt)?.getTime() || 0 }
-      ], rows, { onRow: d => doctorForm(d), pageSize: 30 });
+      ], rows, { onRow: d => doctorForm(d), pageSize: 30,
+        bulk: { noun: "أطباء", confirmNoun: "الأطباء", one: "طبيب واحد", idOf: d => d.id, warn: "بيانات الطبيب بتتشال من القايمة، وسجل زياراته السابقة يبقى محفوظًا.",
+          onDelete: async (picked) => { for (const d of picked) await deleteDoctor(d.id); },
+          reload: () => this.render(host), errText } });
       host._rows = rows;
     };
     draw();
