@@ -10,7 +10,7 @@ import { printReport, exportParts, periodLine } from "./shared-reportkit.js";
 
 const f = newFilters("week"); const x = { text: "", loc: "", kind: "", vt: "", risk: "" };
 const riskPill = (r) => r.level === "suspect"
-  ? `<span class="risk-pill"><i class="bi bi-exclamation-triangle-fill"></i> موقع مشكوك فيه<span class="risk-score">${r.score}</span></span>`
+  ? `<span class="risk-pill"><i class="bi bi-exclamation-triangle-fill"></i> <span dir="ltr">Fake GPS visit</span><span class="risk-score">${r.score}</span></span>`
   : r.level === "check"
     ? `<span class="risk-pill warn"><i class="bi bi-exclamation-circle-fill"></i> يحتاج مراجعة<span class="risk-score">${r.score}</span></span>`
     : "";
@@ -47,6 +47,10 @@ export default {
           (!x.risk || (x.risk === "flagged" ? (v._risk.level === "suspect" || v._risk.level === "check") : v._risk.level === x.risk)) &&
           (!q || normText([v.doctorName, v.notes, (v.products || []).join(" "), v.repName].join(" ")).includes(q)));
       dataTable($("#v-tbl", host), [
+        { t: "الشك", render: v => v._risk.level === "suspect"
+            ? `<span class="row-flag" title="${esc(riskShort(v._risk))}"><i class="bi bi-exclamation-triangle-fill"></i></span>`
+            : v._risk.level === "check" ? `<span class="row-flag warn" title="${esc(riskShort(v._risk))}"><i class="bi bi-exclamation-circle-fill"></i></span>` : "",
+          val: v => (v._risk.level === "suspect" ? 2 : v._risk.level === "check" ? 1 : 0) * 1e15 + (Date.parse(v.deviceTime || "") || 0) },
         { t: "التاريخ", render: v => esc(fmtShortDate(v.dayKey)), val: v => v.dayKey + (v.deviceTime || "") },
         { t: "الوقت", render: v => fmtTime(v.deviceTime), val: v => v.deviceTime || "" },
         { t: "المندوب", render: v => whoRepT(v.repName), val: v => v.repName },

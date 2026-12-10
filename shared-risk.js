@@ -107,6 +107,17 @@ export function riskForVisit(v, all = [], ref = null) {
   return computeRisk({ ...v.geo, saveAt: atMs }, { ref, history });
 }
 
+// مصدر تسجيل الزيارة: تطبيق أندرويد ولا متصفح — بيظهر للمدير عشان يعرف الزيارة جاية منين.
+export function visitSource(v) {
+  const g = v && v.geo, p = (v && v.platform) || {};
+  if (g && (g.source === "android-native" || g.mock)) {
+    const ver = g.mock && g.mock.appVer ? " · " + g.mock.appVer : "";
+    return { app: true, type: "app", label: "تطبيق أندرويد" + ver };
+  }
+  const ty = p.type || "";
+  return { app: false, type: ty || "web", label: ty === "ios" ? "متصفح آيفون" : ty === "android" ? "متصفح أندرويد" : "متصفح" };
+}
+
 // أقصر سبب يظهر في الجدول
 export function riskShort(risk) {
   if (!risk || !risk.flags || !risk.flags.length) return risk && risk.level === "unknown" ? "مفيش بيانات موقع" : "";

@@ -3,7 +3,7 @@ import { modal, locBadge, toast } from "./dash-ui.js";
 import { esc, fmtShortDate, fmtTime, fmtDist, mapsLink, toDate } from "./shared-utils.js";
 import { VISIT_KIND, VISIT_TYPE, LOC_STATUS, REVIEW_STATUS } from "./shared-constants.js";
 import { state, reviewVisit, errText } from "./dash-data.js";
-import { riskForVisit } from "./shared-risk.js";
+import { riskForVisit, visitSource } from "./shared-risk.js";
 import { printReport, kvPart, exportParts } from "./shared-reportkit.js";
 
 const ini = s => (s || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
@@ -16,7 +16,7 @@ export function visitDetail(v, onDone) {
     ? `<span class="badge-soft ${v.review.status === "approved" ? "b-success" : v.review.status === "rejected" ? "b-danger" : "b-gold"}">${esc(REVIEW_STATUS[v.review.status])}${v.review.byName ? " · " + esc(v.review.byName) : ""}</span>` : "";
   const riskBanner = flagged
     ? `<div class="risk-banner${risk.level === "check" ? " warn" : ""}">
-        <div class="rb-h"><i class="bi bi-exclamation-triangle-fill"></i> ${risk.level === "suspect" ? "موقع الزيارة مشكوك فيه" : "موقع الزيارة يحتاج مراجعة"}<span class="risk-score">درجة الخطورة ${risk.score} من 100</span></div>
+        <div class="rb-h"><i class="bi bi-exclamation-triangle-fill"></i> ${risk.level === "suspect" ? 'موقع الزيارة مشكوك فيه <span dir="ltr">· Fake GPS visit</span>' : "موقع الزيارة يحتاج مراجعة"}<span class="risk-score">درجة الخطورة ${risk.score} من 100</span></div>
         <ul>${(risk.flags || []).map(f => `<li>${esc(f.label)}</li>`).join("")}</ul>
         <div class="risk-note"><i class="bi bi-info-circle ms-1"></i> دي مؤشرات احتمالية مش دليل قاطع. راجع مع المندوب قبل ما تعتمد أو ترفض.</div>
         ${rvNow ? `<div class="risk-meta">${rvNow}${v.review.at ? `<span>${toDate(v.review.at).toLocaleString(dateLoc())}</span>` : ""}</div>` : ""}
@@ -37,7 +37,10 @@ export function visitDetail(v, onDone) {
     ["التاريخ والوقت", `${fmtShortDate(v.dayKey)} ${fmtTime(v.deviceTime)}`],
     ["وقت السيرفر", v.serverTime ? toDate(v.serverTime).toLocaleString(dateLoc()) : "—"],
     ["حالة الموقع", LOC_STATUS[v.locationStatus]?.label || ""],
+    ["الشك في الموقع", risk.level === "unknown" ? "مفيش بيانات موقع" : `${risk.label}${risk.score ? ` — درجة ${risk.score} من 100` : ""}`],
     ["المسافة عن العيادة", `${fmtDist(v.refDistance)} (الحد ${v.radius || 150} م)`],
+    ["مصدر التسجيل", visitSource(v).label + (v.geo && v.geo.mock && v.geo.mock.model ? ` — ${v.geo.mock.model}` : "")],
+    ...(v.geo && v.geo.mock ? [["تطبيقات تغيير الموقع", (v.geo.mock.apps || []).length ? (v.geo.mock.apps || []).join("، ") : "مفيش"]] : []),
     ["دقة GPS", gpsTxt + (v.lowAccuracy ? " — دقة ضعيفة" : "")],
     ["خط العرض / الطول", `${v.lat}, ${v.lng}`],
     ["المنتجات", (v.products || []).join("، ") || "—"],

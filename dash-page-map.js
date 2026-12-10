@@ -7,20 +7,28 @@ import { repsList, areasList, newFilters, today, isReady } from "./dash-common.j
 import { visitDetail } from "./dash-visitdetail.js";
 import { t } from "./shared-i18n.js";
 import { printReport, exportParts } from "./shared-reportkit.js";
+import { riskForVisit, riskShort, visitSource } from "./shared-risk.js";
 
 const f = newFilters("today");
 let focusRep = ""; // المندوب المحدد للتركيز على مساره
 let map = null, token = 0;
+let allVisits = [];   // كل زيارات الفترة: محتاجة لحساب الشك في الموقع (تاريخ الزيارات)
+const riskOf = v => v._risk || riskForVisit(v, allVisits, state.doctors.get(v.doctorId)?.refLocation);
 
 // دبوس بشكل خرائط جوجل
 function pin(color, label) {
   return L.divIcon({ className: "gpin", html: `<div class="gpin-b" style="background:${color}"></div>${label ? `<div class="gpin-n">${label}</div>` : ""}`, iconSize: [22, 32], iconAnchor: [11, 30], popupAnchor: [0, -30] });
 }
 // دبوس دائري بصورة المندوب (أو حرفين من اسمه)
-function repPin(color, name, photo, count) {
+function repPin(color, name, photo, count, risk) {
   const inner = photo ? `<img src="${esc(photo)}" alt="">` : esc((name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(""));
   const badge = count > 1 ? `<div class="gpin-c">${count}</div>` : "";
-  return L.divIcon({ className: "gpin", html: `<div class="gpin-photo" style="border-color:${color}">${inner}</div>${badge}<div class="gpin-n">${esc(name || "")}</div>`, iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -18] });
+  // الزيارة المشكوك في موقعها: الدبوس نفسه بياخد حلقة حمرا + علامة تحذير، عشان تبان من غير ما تفتح
+  const flag = risk === "suspect"
+    ? `<div class="gpin-ring"></div><div class="gpin-risk"><i class="bi bi-exclamation-triangle-fill"></i></div>`
+    : risk === "check" ? `<div class="gpin-risk warn"><i class="bi bi-exclamation-circle-fill"></i></div>` : "";
+  const border = risk === "suspect" ? "var(--bad)" : risk === "check" ? "var(--gold)" : color;
+  return L.divIcon({ className: "gpin", html: `${flag}<div class="gpin-photo" style="border-color:${border}">${inner}</div>${badge}<div class="gpin-n">${esc(name || "")}</div>`, iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -18] });
 }
 const C = { ok: "#1E8E5A", bad: "#C62F3E", noref: "#E8890C", planned: "#2D6CDF", client: "#1c2433" };
 const PALETTE = ["#0d47a1", "#6a1b9a", "#00695c", "#e65100", "#ad1457", "#283593", "#2e7d32", "#00838f", "#4e342e"];
@@ -36,6 +44,18 @@ function openPlace(at, order) {
   const iniDoc = (first.doctorName || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
   const av = rr && rr.photo ? `<img src="${esc(rr.photo)}" alt="">` : esc(initials);
   const chip = v => `<span class="badge-soft b-${LOC_STATUS[v.locationStatus]?.cls || "secondary"}">${esc(t(LOC_STATUS[v.locationStatus]?.label || ""))}</span>`;
+  // الشك في الموقع + المسافة + مصدر التسجيل: نفس معلومات تفاصيل الزيارة مختصرة
+  const riskPill = r => r.level === "suspect"
+    ? `<span class="risk-pill"><i class="bi bi-exclamation-triangle-fill"></i> <span dir="ltr">Fake GPS visit</span><span class="risk-score">${r.score}</span></span>`
+    : r.level === "check" ? `<span class="risk-pill warn"><i class="bi bi-exclamation-circle-fill"></i> يحتاج مراجعة<span class="risk-score">${r.score}</span></span>` : "";
+  const riskLine = v => {
+    const r = riskOf(v);
+    const dist = (v.refDistance != null || v.distance != null) ? `<span class="pm-tag">${esc(t("المسافة"))}: ${fmtDist(v.refDistance ?? v.distance)}</span>` : "";
+    const src = `<span class="pm-tag">${esc(visitSource(v).label)}</span>`;
+    const pill = riskPill(r);
+    const why = pill ? `<span class="risk-why">${esc(riskShort(r))}</span>` : (r.level === "unknown" ? `<span class="risk-why" style="color:var(--mut)">${esc(t("مفيش بيانات موقع"))}</span>` : "");
+    return `<div class="pm-line">${pill}${why}${dist}${src}</div>`;
+  };
   const last = at[at.length - 1];
   // الزيارة المزدوجة واسم المدير الذي كان معه: يظهران بجانب اسم المندوب
   const doubles = at.filter(v => v.visitType === "double");
@@ -56,6 +76,7 @@ function openPlace(at, order) {
       <div><span>${esc(t("آخر زيارة"))}</span><b>${esc(fmtShortDate(last.dayKey))} · ${fmtTime(last.deviceTime)}</b></div>
       <div><span>${esc(t("الموقع"))}</span><b>${chip(last)}</b></div>
       <div><span>${esc(t("النوع"))}</span><b>${esc(t(VISIT_KIND[last.kind] || ""))}</b></div>
+      <div><span>${esc(t("الشك في الموقع"))}</span><b>${riskPill(riskOf(last)) || `<span style="color:var(--mut)">${esc(riskOf(last).level === "unknown" ? t("مفيش بيانات موقع") : t("سليم"))}</span>`}</b></div>
     </div>`;
   const list = at.map(v => {
     const seq = order.get(v.id);
@@ -65,6 +86,7 @@ function openPlace(at, order) {
       <div class="pm-when"><b>${esc(fmtShortDate(v.dayKey))}</b><span>${fmtTime(v.deviceTime)}</span>${seq ? `<span class="pm-seq">${seq}/${order.size}</span>` : ""}</div>
       <div class="pm-body">
         <div class="pm-line">${chip(v)}${v.lowAccuracy ? ` <span class="pm-tag pm-tag-d">${esc(t("دقة ضعيفة"))}</span>` : ""} <span class="pm-kind">${esc(t(VISIT_KIND[v.kind] || ""))}</span></div>
+        ${riskLine(v)}
         ${prods ? `<div class="pm-line"><small>${esc(t("المنتجات"))}:</small> ${prods}</div>` : ""}
         ${samples ? `<div class="pm-line"><small>${esc(t("العينات"))}:</small> ${samples}</div>` : ""}
         ${v.notes ? `<div class="pm-note">${esc(v.notes)}</div>` : ""}
@@ -101,6 +123,7 @@ export default {
             <span><i class="lip" style="background:${C.ok}"></i>داخل المنطقة</span>
             <span><i class="lip" style="background:${C.bad}"></i>خارج المنطقة</span>
             <span><i class="lip" style="background:${C.noref}"></i>بدون موقع مرجعي</span>
+            <span><i class="lip" style="background:${C.bad}"></i>⚠ <span dir="ltr">Fake GPS visit</span></span>
           </div>
           <small class="text-secondary">كل دبوس = موقع سجّله المندوب (بصورته واسمه). اضغط على اسم مندوب بالأعلى للتركيز على مساره.</small>
         </div>
@@ -133,6 +156,7 @@ export default {
     const base = await visitsRange(f.from, f.to);
     if (my !== token || !map) return;
     const vs = visitsIn(base, f.from, f.to, f);
+    allVisits = vs;
     const pts = [];
 
     // شريط ملخص يشرح الخريطة
@@ -179,7 +203,8 @@ export default {
       const names = repIds.map(id => state.reps.get(id)?.name || at.find(v => v.repId === id).repName || id);
       const label = names[0] + (names.length > 1 ? ` +${names.length - 1}` : "");
       pts.push([first.lat, first.lng]);
-      const m = L.marker([first.lat, first.lng], { icon: repPin(col, label, rr && rr.photo, at.length), zIndexOffset: at.length > 1 ? 600 : 300 }).addTo(map)
+      const placeRisk = at.some(v => riskOf(v).level === "suspect") ? "suspect" : at.some(v => riskOf(v).level === "check") ? "check" : "";
+      const m = L.marker([first.lat, first.lng], { icon: repPin(col, label, rr && rr.photo, at.length, placeRisk), zIndexOffset: placeRisk === "suspect" ? 900 : at.length > 1 ? 600 : 300 }).addTo(map)
         .bindTooltip(`${esc(names.join(" · "))}${at.length > 1 ? ` · ${at.length}` : ""}`, { direction: "top", offset: [0, -20] });
       m.on("click", () => openPlace(at, order));
       const lbl = m.getElement()?.querySelector(".gpin-n");

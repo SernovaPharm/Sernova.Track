@@ -680,3 +680,16 @@ html[data-theme=dark] .risk-banner{border-color:rgba(242,112,123,.45)}
 .risk-note{font-size:.78rem;color:var(--mut);margin-top:10px;padding-top:9px;border-top:1px dashed rgba(198,47,62,.3)}
 .risk-banner.warn .risk-note{border-top-color:var(--gold-line)}
 .risk-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--mut);margin-top:8px}
+
+/* علامة الشك في أول صف من سجل الزيارات */
+.row-flag{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9px;background:var(--t-bad);color:var(--bad);font-size:.85rem}
+.row-flag.warn{background:var(--t-gold);color:var(--gold-ink)}
+.risk-row td{background:rgba(198,47,62,.10)!important}
+html[data-theme=dark] .risk-row td{background:rgba(242,112,123,.12)!important}
+.risk-row td:first-child{box-shadow:inset 4px 0 0 var(--bad)}
+.risk-row-check td{background:rgba(201,162,75,.12)!important}
+/* دبوس الخريطة للزيارة المشكوك في موقعها */
+.gpin-risk{position:absolute;top:-5px;left:-5px;width:19px;height:19px;border-radius:50%;background:var(--bad);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.62rem;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45);z-index:3}
+.gpin-risk.warn{background:var(--gold);color:#3a2a00}
+.gpin-ring{position:absolute;top:-6px;left:-6px;width:48px;height:48px;border-radius:50%;border:2px solid var(--bad);animation:gpulse 1.7s ease-out infinite;pointer-events:none}
+@keyframes gpulse{0%{transform:scale(.85);opacity:.95}100%{transform:scale(1.45);opacity:0}}
