@@ -41,7 +41,7 @@ export function compressLogo(file, size = 180) {
 }
 
 // شعار الشركة لو موجود، وإلا أيقونة التطبيق نفسها
-export const BRAND_ICON = "./icon-192.png";
+export const BRAND_ICON = "./icon-192-v2.png";
 export function brandMark(br, cls = "logo") {
   const src = br && br.logo ? br.logo : BRAND_ICON;
   const k = cls.includes("brand-img") ? cls : cls + " brand-img";

@@ -5,6 +5,8 @@ import {
   signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword, reauthenticateWithCredential, EmailAuthProvider
 } from "./shared-fb.js";
 import { drName, stripDr, drDays, normCode, repEmail, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey, serverDayKey } from "./shared-utils.js";
+import { geoOf, computeRisk } from "./shared-risk.js";
+import { nativeMockFacts } from "./rep-gps.js";
 import { MATCH_RADIUS_M } from "./shared-constants.js";
 import { guardAction } from "./shared-updater.js";
 import { can as canPerm, areaOk as areaOkPerm } from "./shared-perms.js";
@@ -267,6 +269,16 @@ export async function saveVisit({ doctor, kind, planDate, products, samples, not
   const ev = evalLocation(pos, ref, MATCH_RADIUS_M);
   const vref = doc(collection(db, "visits"));
   const now = new Date();
+  // حقول جديدة: قراءة الموقع كاملة + درجة خطورة محسوبة من تاريخ زيارات المندوب
+  const geo = geoOf(pos, now.getTime());
+  const nmock = nativeMockFacts();
+  if (geo && nmock) geo.mock = nmock;   // حقائق الموك من تطبيق أندرويد (لو موجود)
+  const risk = computeRisk(geo, {
+    ref: ref,
+    history: state.visits.filter(v => v.geo).map(v => ({ geo: v.geo, atMs: v.geo.saveAt || (Date.parse(v.deviceTime) || 0) }))
+  });
+  const ua = String(navigator.userAgent || "");
+  const platform = { type: /android/i.test(ua) ? "android" : /iphone|ipad|ipod/i.test(ua) ? "ios" : "web", desc: ua.slice(0, 140) };
   const data = {
     repId: state.repId, repName: state.rep.name, repCode: state.rep.code, managerId: state.rep.managerId || "",
     doctorId: doctor.id, doctorName: doctor.name, specialty: doctor.specialty || "", area: doctor.area, address: doctor.address || "",
@@ -276,7 +288,9 @@ export async function saveVisit({ doctor, kind, planDate, products, samples, not
     lat: pos.lat, lng: pos.lng, accuracy: Math.round(pos.accuracy), attempts: pos.attempts || 1,
     lowAccuracy: !!pos.lowAccuracy,
     refDistance: ev.distance, locationStatus: ev.status, radius: MATCH_RADIUS_M,
-    deviceTime: now.toISOString(), serverTime: serverTimestamp()
+    deviceTime: now.toISOString(), serverTime: serverTimestamp(),
+    // إضافات كشف الفيك لوكيشن (العقد القديم كما هو فوق)
+    geo, distance: ev.distance, platform, risk
   };
   const batch = writeBatch(db);
   batch.set(vref, data);

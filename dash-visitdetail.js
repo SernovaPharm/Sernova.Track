@@ -1,14 +1,29 @@
 import { dateLoc, t } from "./shared-i18n.js";
-import { modal, locBadge } from "./dash-ui.js";
+import { modal, locBadge, toast } from "./dash-ui.js";
 import { esc, fmtShortDate, fmtTime, fmtDist, mapsLink, toDate } from "./shared-utils.js";
-import { VISIT_KIND, VISIT_TYPE, LOC_STATUS } from "./shared-constants.js";
-import { state } from "./dash-data.js";
+import { VISIT_KIND, VISIT_TYPE, LOC_STATUS, REVIEW_STATUS } from "./shared-constants.js";
+import { state, reviewVisit, errText } from "./dash-data.js";
+import { riskForVisit } from "./shared-risk.js";
 import { printReport, kvPart, exportParts } from "./shared-reportkit.js";
 
 const ini = s => (s || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
 
-export function visitDetail(v) {
+export function visitDetail(v, onDone) {
   const doc = state.doctors.get(v.doctorId), ref = doc?.refLocation;
+  const risk = v._risk || riskForVisit(v, state.visits || [], ref);
+  const flagged = risk.level === "suspect" || risk.level === "check";
+  const rvNow = v.review && REVIEW_STATUS[v.review.status]
+    ? `<span class="badge-soft ${v.review.status === "approved" ? "b-success" : v.review.status === "rejected" ? "b-danger" : "b-gold"}">${esc(REVIEW_STATUS[v.review.status])}${v.review.byName ? " · " + esc(v.review.byName) : ""}</span>` : "";
+  const riskBanner = flagged
+    ? `<div class="risk-banner${risk.level === "check" ? " warn" : ""}">
+        <div class="rb-h"><i class="bi bi-exclamation-triangle-fill"></i> ${risk.level === "suspect" ? "موقع الزيارة مشكوك فيه" : "موقع الزيارة يحتاج مراجعة"}<span class="risk-score">درجة الخطورة ${risk.score} من 100</span></div>
+        <ul>${(risk.flags || []).map(f => `<li>${esc(f.label)}</li>`).join("")}</ul>
+        <div class="risk-note"><i class="bi bi-info-circle ms-1"></i> دي مؤشرات احتمالية مش دليل قاطع. راجع مع المندوب قبل ما تعتمد أو ترفض.</div>
+        ${rvNow ? `<div class="risk-meta">${rvNow}${v.review.at ? `<span>${toDate(v.review.at).toLocaleString(dateLoc())}</span>` : ""}</div>` : ""}
+      </div>`
+    : risk.level === "unknown"
+      ? `<div class="risk-banner info"><div class="rb-h"><i class="bi bi-info-circle"></i> مفيش بيانات موقع مفصّلة للزيارة دي</div><div class="risk-note">الزيارة اتسجلت قبل ما يتفعّل كاشف الفيك لوكيشن، فمفيش قراءة كاملة (ارتفاع/سرعة/وقت القراءة) نحكم منها. المسافة عن العيادة لسه متاحة تحت.</div></div>`
+      : (rvNow ? `<div class="mb-3">${rvNow}</div>` : "");
   const attempts = v.attempts || 1;
   const gpsTxt = `${v.accuracy} م (${attempts} ${attempts >= 3 && attempts <= 10 ? "محاولات" : "محاولة"})`;
   const rows = [
@@ -31,6 +46,7 @@ export function visitDetail(v) {
   ];
 
   modal("تفاصيل الزيارة", `
+    ${riskBanner}
     <div class="kd-visit mb-3">
       <div class="kd-visit-line">
         <span class="kd-tag kd-tag-rep"><i class="bi bi-person-badge"></i>${esc(t("المندوب"))}</span>
@@ -60,9 +76,27 @@ export function visitDetail(v) {
       <div class="col-md-6"><div id="vd-map" style="height:300px;border-radius:14px"></div></div></div>`,
     {
       size: "modal-xl",
-      footer: `<button class="btn btn-soft" id="vd-print"><i class="bi bi-printer ms-1"></i> ${esc(t("طباعة / PDF"))}</button>
+      footer: `${flagged ? `<button class="btn btn-soft" id="vd-confirm"><i class="bi bi-geo-alt ms-1"></i> تأكيد الموقع</button>
+               <button class="btn btn-gold" id="vd-approve"><i class="bi bi-check2-circle ms-1"></i> اعتماد الزيارة</button>` : ""}
+               <button class="btn btn-soft" id="vd-print"><i class="bi bi-printer ms-1"></i> ${esc(t("طباعة / PDF"))}</button>
                <button class="btn btn-navy" id="vd-xls"><i class="bi bi-file-earmark-excel ms-1"></i> ${esc(t("تصدير Excel"))}</button>`,
       onMount: w => {
+        const doReview = async (st) => {
+          const b = w.querySelector(st === "approved" ? "#vd-approve" : "#vd-confirm");
+          if (b) { b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+          try {
+            await reviewVisit(v.id, st);
+            toast(st === "approved" ? "تم اعتماد الزيارة" : "تم تأكيد الموقع", "ok");
+            const inst = window.bootstrap?.Modal.getInstance(w); if (inst) inst.hide();
+            if (onDone) onDone();
+          } catch (e) {
+            toast(errText(e), "err");
+            if (b) { b.disabled = false; b.innerHTML = st === "approved" ? "اعتماد الزيارة" : "تأكيد الموقع"; }
+          }
+        };
+        const bc = w.querySelector("#vd-confirm"), ba = w.querySelector("#vd-approve");
+        if (bc) bc.onclick = () => doReview("confirmed");
+        if (ba) ba.onclick = () => doReview("approved");
         const part = kvPart("بيانات الزيارة", rows);
         w.querySelector("#vd-print").onclick = () => printReport({ title: "تفاصيل الزيارة", sub: `${v.doctorName} · ${fmtShortDate(v.dayKey)} ${fmtTime(v.deviceTime)}`, meta: [`المندوب: ${v.repName}`, v.area || ""], parts: [part], brand: state.branding });
         w.querySelector("#vd-xls").onclick = () => exportOne(v, rows);

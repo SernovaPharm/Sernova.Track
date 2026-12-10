@@ -64,7 +64,7 @@ export function locBadge(v) { const s = LOC_STATUS[v.locationStatus] || LOC_STAT
 export function kpi(icon, val, label, cls = "", kind = "") { return `<div class="col-6 col-xl-3"><div class="kpi ${cls} ${kind ? "kpi-click" : ""}" ${kind ? `data-kpi="${kind}" title="${label}"` : ""}><div class="ic"><i class="bi ${icon}"></i></div><div><b>${val}</b><span>${label}</span></div></div></div>`; }
 
 // جدول مع فرز وترقيم صفحات. cols: [{t, render(row), val(row)}]
-export function dataTable(host, cols, rows, { pageSize = 25, onRow, sortIdx = null, sortDir = 1 } = {}) {
+export function dataTable(host, cols, rows, { pageSize = 25, onRow, sortIdx = null, sortDir = 1, rowCls = null } = {}) {
   let sIdx = sortIdx, dir = sortDir, page = 0;
   const draw = () => {
     let L = rows;
@@ -74,7 +74,7 @@ export function dataTable(host, cols, rows, { pageSize = 25, onRow, sortIdx = nu
     const pages = Math.max(1, Math.ceil(L.length / pageSize)); page = Math.min(page, pages - 1);
     const slice = L.slice(page * pageSize, (page + 1) * pageSize);
     host.innerHTML = rows.length ? `<div class="tbl-wrap"><table class="dt"><thead><tr>${cols.map((c, i) => `<th data-i="${i}" class="${c.cls || ""}">${c.t}${sIdx === i ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead>
-      <tbody>${slice.map((r, ri) => `<tr data-r="${page * pageSize + ri}" ${onRow ? 'style="cursor:pointer"' : ""}>${cols.map(c => `<td class="${c.cls || ""}">${c.render(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <tbody>${slice.map((r, ri) => `<tr data-r="${page * pageSize + ri}" class="${rowCls ? rowCls(r) : ""}" ${onRow ? 'style="cursor:pointer"' : ""}>${cols.map(c => `<td class="${c.cls || ""}">${c.render(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
       <div class="d-flex justify-content-between align-items-center mt-2"><small class="text-secondary">${rows.length} سجل</small>
       <div class="btn-group btn-group-sm"><button class="btn btn-soft" data-pg="-1" ${page === 0 ? "disabled" : ""}>السابق</button><span class="btn btn-soft disabled">${page + 1} / ${pages}</span><button class="btn btn-soft" data-pg="1" ${page >= pages - 1 ? "disabled" : ""}>التالي</button></div></div>`
       : empty("bi-inbox", "لا توجد بيانات");

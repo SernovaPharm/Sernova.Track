@@ -28,6 +28,14 @@ service cloud.firestore {
     }
     function isStr(v, mx) { return v is string && v.size() > 0 && v.size() <= mx; }
     // حقل managerId اختياري في الإنشاء (الإصدارات القديمة لا ترسله وتُحفظ بدونه فيراه المدير العام فقط)
+    // شكل حقل المراجعة: لازم يكون مكتوب بنفس المستخدم اللي بيعمل التحديث
+    function reviewOk() {
+      return request.resource.data.review is map
+        && request.resource.data.review.status in ['confirmed', 'approved', 'rejected']
+        && request.resource.data.review.by == request.auth.uid
+        && request.resource.data.review.byName is string && request.resource.data.review.byName.size() <= 120
+        && request.resource.data.review.note is string && request.resource.data.review.note.size() <= 300;
+    }
     function mgrFieldOk() {
       return request.resource.data.get('managerId', '') is string
         && request.resource.data.get('managerId', '').size() <= 128;
@@ -139,6 +147,11 @@ service cloud.firestore {
         && request.resource.data.get('withManager', '').size() <= 120;
       // تحديث الزيارة ممنوع، باستثناء أن يضيف المدير العام حقل managerId فقط (عند ضم مندوب قديم لفريق)
       allow update: if isFull() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['managerId']);
+      // مراجعة الموقع (كاشف الفيك لوكيشن): المدير العام أو مدير الفريق صاحب الزيارة يكتب حقل review فقط
+      allow update: if isManager()
+        && (isFull() || resource.data.managerId == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review'])
+        && reviewOk();
       allow delete: if isFull();
     }
 

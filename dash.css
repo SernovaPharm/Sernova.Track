@@ -650,3 +650,33 @@ html[data-theme=dark] .modal-content{border-color:rgba(255,255,255,.12)}
 
 /* v1.56: رسالة توضيحية هادية على شاشة الدخول (مش خطأ أحمر) */
 .login-note{background:var(--soft);border:1px solid var(--line);color:var(--title);border-radius:10px;padding:8px 12px;line-height:1.5}
+
+/* ===== كشف الفيك لوكيشن: علامة الموقع المشكوك فيه ===== */
+.risk-row td{background:rgba(198,47,62,.055)}
+html[data-theme=dark] .risk-row td{background:rgba(242,112,123,.07)}
+.risk-row td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+.risk-row-check td{background:rgba(201,162,75,.08)}
+html[data-theme=dark] .risk-row-check td{background:rgba(201,162,75,.10)}
+.risk-row-check td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
+.risk-pill{display:inline-flex;align-items:center;gap:6px;background:var(--t-bad);color:var(--bad);border:1px solid rgba(198,47,62,.35);border-radius:20px;padding:3px 10px;font-size:.74rem;font-weight:800;white-space:nowrap}
+html[data-theme=dark] .risk-pill{border-color:rgba(242,112,123,.4)}
+.risk-pill.warn{background:var(--t-gold);color:var(--gold-ink);border-color:var(--gold-line)}
+.risk-why{display:block;font-size:.72rem;color:var(--mut);margin-top:4px}
+.risk-score{font-size:.68rem;font-weight:800;color:var(--bad);opacity:.9;margin-inline-start:4px}
+.risk-pill.warn .risk-score{color:var(--gold-ink)}
+.risk-banner{border:1px solid rgba(198,47,62,.4);background:var(--t-bad);border-radius:14px;padding:14px 16px;margin-bottom:16px}
+.risk-banner.warn{border-color:var(--gold-line);background:var(--t-gold)}
+.risk-banner.info{border-color:var(--line);background:var(--soft)}
+.risk-banner.info .rb-h{color:var(--mut);font-weight:700;font-size:.92rem}
+.risk-banner.info .risk-note{border-top-color:var(--line)}
+html[data-theme=dark] .risk-banner{border-color:rgba(242,112,123,.45)}
+.risk-banner .rb-h{display:flex;align-items:center;gap:9px;font-weight:800;color:var(--bad);font-size:1rem;flex-wrap:wrap}
+.risk-banner.warn .rb-h{color:var(--gold-ink)}
+.risk-banner .rb-h i{font-size:1.15rem}
+.risk-banner ul{margin:10px 0 0;padding:0;list-style:none}
+.risk-banner li{position:relative;font-size:.86rem;color:var(--ink);padding:3px 14px 3px 0}
+.risk-banner li::before{content:'';position:absolute;right:2px;top:12px;width:6px;height:6px;border-radius:50%;background:var(--bad)}
+.risk-banner.warn li::before{background:var(--gold)}
+.risk-note{font-size:.78rem;color:var(--mut);margin-top:10px;padding-top:9px;border-top:1px dashed rgba(198,47,62,.3)}
+.risk-banner.warn .risk-note{border-top-color:var(--gold-line)}
+.risk-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--mut);margin-top:8px}

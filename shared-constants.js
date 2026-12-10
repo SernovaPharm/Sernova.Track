@@ -19,10 +19,18 @@ export const DAYS = [
 ];
 
 export const LOC_STATUS = {
-  matched: { label: "مطابقة الموقع", cls: "success" },
-  mismatch: { label: "غير مطابقة", cls: "danger" },
+  matched: { label: "جوّه الحدود", cls: "success" },
+  mismatch: { label: "برّه الحدود", cls: "danger" },
   reference: { label: "موقع مرجعي", cls: "gold" },
-  pending: { label: "بانتظار المزامنة", cls: "secondary" }
+  pending: { label: "بانتظار المزامنة", cls: "secondary" },
+  missing: { label: "مفيش بيانات موقع", cls: "secondary" }
+};
+// حالة مراجعة المدير للزيارة المشكوك في موقعها
+export const REVIEW_STATUS = {
+  pending: "قيد المراجعة",
+  confirmed: "تم تأكيد الموقع",
+  approved: "تم اعتماد الزيارة",
+  rejected: "مرفوضة"
 };
 export const VISIT_KIND = { planned: "مخططة", late: "متأخرة", unplanned: "غير مخططة" };
 export const VISIT_TYPE = { single: "فردية", double: "مزدوجة" };

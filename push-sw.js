@@ -21,8 +21,8 @@ messaging.onBackgroundMessage(function (payload) {
   const body = n.body || d.body || "";
   return self.registration.showNotification(title, {
     body: body,
-    icon: "./icon-192.png",
-    badge: "./icon-192.png",
+    icon: "./icon-192-v2.png",
+    badge: "./icon-192-v2.png",
     dir: "rtl",
     lang: "ar",
     tag: d.tag || "sernova",

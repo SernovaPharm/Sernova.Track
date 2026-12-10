@@ -344,6 +344,15 @@ export async function reopenPlan(id) {
 export async function deletePlan(id) { await fast(deleteDoc(doc(db, "plans", id))); log("delete_plan", { planId: id }); }
 
 /* ---------- الزيارات ---------- */
+// مراجعة زيارة مشكوك في موقعها: تأكيد الموقع أو اعتماد الزيارة (حقل review إضافي فقط)
+export async function reviewVisit(id, status, note = "") {
+  const st = ["confirmed", "approved", "rejected"].includes(status) ? status : "confirmed";
+  await fast(updateDoc(doc(db, "visits", id), {
+    review: { status: st, by: state.uid || "", byName: (state.me && state.me.name) || "", note: String(note || "").slice(0, 300), at: serverTimestamp() }
+  }));
+  log("review_visit", { visitId: id, status: st });
+}
+
 export async function deleteVisit(id) { await fast(deleteDoc(doc(db, "visits", id))); log("delete_visit", { visitId: id }); }
 
 /* ---------- إشعارات المندوب ---------- */

@@ -12,7 +12,11 @@ const ERR = {
 function once() {
   return new Promise((res, rej) => {
     navigator.geolocation.getCurrentPosition(
-      p => res({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      p => res({
+        lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy,
+        altitude: p.coords.altitude, altitudeAccuracy: p.coords.altitudeAccuracy,
+        heading: p.coords.heading, speed: p.coords.speed, ts: p.timestamp
+      }),
       e => rej(e),
       { enableHighAccuracy: true, timeout: GPS_TIMEOUT_MS, maximumAge: 0 }
     );
@@ -27,7 +31,11 @@ function watchBest(ms, onProgress) {
     const timer = setTimeout(finish, ms);
     try {
       id = navigator.geolocation.watchPosition(p => {
-        const r = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy };
+        const r = {
+          lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy,
+          altitude: p.coords.altitude, altitudeAccuracy: p.coords.altitudeAccuracy,
+          heading: p.coords.heading, speed: p.coords.speed, ts: p.timestamp
+        };
         if (!best || r.accuracy < best.accuracy) best = r;
         if (onProgress) onProgress(r);
         if (r.accuracy <= MAX_ACCURACY_M) { clearTimeout(timer); finish(); }
@@ -38,7 +46,47 @@ function watchBest(ms, onProgress) {
 
 // يحدد الموقع لحظة الطلب فقط. يحاول حتى 3 مرات، ثم ينتظر عدة ثوانٍ لأفضل قراءة،
 // ويقبل دقة أضعف من الحد مع علامة lowAccuracy تُسجَّل وتظهر للمدير بدل منع الزيارة.
+
+// جسر تطبيق أندرويد: لو التطبيق شغال جوه الـAPK، النظام نفسه بيقولنا الموقع متزوّر ولا لأ،
+// والقراءة بتيجي من LocationManager مش من الـWebView.
+function nativeInfo() {
+  try {
+    const b = window.AndroidNative;
+    if (!b || typeof b.info !== "function") return null;
+    const s = b.info();
+    return s ? JSON.parse(s) : null;
+  } catch (e) { return null; }
+}
+
+// حقائق الموك اللي تتخزن مع الزيارة (بتظهر للمدير بس)
+export function nativeMockFacts() {
+  const n = nativeInfo();
+  if (!n) return null;
+  return {
+    flag: !!n.mock, provider: n.provider || "", providers: n.providers || [],
+    mockKey: !!n.mockKey, root: !!n.root, apps: n.apps || [],
+    app: n.app || "", appVer: n.appVer || "", model: n.model || "", sdk: n.sdk || 0
+  };
+}
+
+function nativePos(n) {
+  if (!n || typeof n.lat !== "number" || typeof n.lon !== "number") return null;
+  if (!n.time || Date.now() - n.time > 180000) return null;
+  return {
+    lat: n.lat, lng: n.lon, accuracy: typeof n.acc === "number" ? n.acc : null,
+    altitude: typeof n.alt === "number" ? n.alt : null, altitudeAccuracy: null,
+    heading: typeof n.bearing === "number" ? n.bearing : null,
+    speed: typeof n.speed === "number" ? n.speed : null,
+    ts: n.time, attempts: 1, lowAccuracy: false, source: "android-native"
+  };
+}
+
 export async function getValidPosition(onAttempt = () => {}) {
+  // تطبيق أندرويد: قراءة النظام أدق وأسرع، وبتحمل علم الموك معاها
+  const np = nativePos(nativeInfo());
+  if (np && np.accuracy != null && np.accuracy <= ACCEPT_ACCURACY_M) {
+    return { ...np, lowAccuracy: np.accuracy > MAX_ACCURACY_M };
+  }
   if (!window.isSecureContext) throw new Error(ERR.insecure);
   if (!navigator.geolocation) throw new Error(ERR.unsupported);
   let best = null, lastErr = null;
