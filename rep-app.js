@@ -1,4 +1,4 @@
-import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken, syncDeviceToken, can, peekNotice } from "./rep-data.js";
+import { watchAuth, login, authErrorText, state, subscribe, markNotifsRead, overdueItems, initBranding, setKickHandler, saveDeviceToken, syncDeviceToken, can, peekNotice, clearKick } from "./rep-data.js";
 import { viewToday, viewPlan, viewDoctors, viewHistory, openMenu, avatarHtml } from "./rep-views.js";
 import { applyDir, translateTree, dateLoc, t } from "./shared-i18n.js";
 applyDir();
@@ -27,7 +27,7 @@ let tab = "today", signedIn = false;
 
 // تحديث فوري: نسجّل الـ Service Worker (للتشغيل بدون إنترنت)، وupdater.js يفحص النسخة المنشورة
 // عند الفتح وعند الرجوع للتطبيق وكل 5 دقائق وقبل أي عملية مهمة، ويعرض «تم تحديث التطبيق» ثم يحدّث.
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 initUpdate();
 window.addEventListener("pt-error", e => toast(e.detail, "err", 6000));
 // تغيّرت صلاحياتي من لوحة المدير: نعيد بناء التابات فورًا بدون إعادة تسجيل دخول
@@ -49,7 +49,7 @@ function renderLogin(err = "", notice = "") {
     <form class="box" id="lf" autocomplete="off">
       <label class="form-label fw-bold">كود المندوب</label><input id="l-code" class="form-control mb-3" autocapitalize="off" autocomplete="username" placeholder="مثال: R001">
       <label class="form-label fw-bold">الرقم السري</label><input id="l-pin" type="password" inputmode="numeric" maxlength="12" class="form-control pin mb-3" autocomplete="current-password" placeholder="••••••">
-      <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}${notice ? `<div class="login-note py-2 small">${esc(notice)}</div>` : ""}</div>
+      <div id="l-err">${err ? `<div class="alert alert-danger py-2">${esc(err)}</div>` : ""}${notice ? `<div class="alert alert-danger py-2 fw-bold" id="l-note">${esc(notice)}</div>` : ""}</div>
       <button class="btn btn-gold w-100 py-2" id="l-btn">دخول</button></form></div>`;
   $("#lf").onsubmit = async e => {
     e.preventDefault(); const b = $("#l-btn"); b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
@@ -96,7 +96,7 @@ function scheduleRender() {
   }, 400);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && rDirty) { rDirty = false; scheduleRender(); } });
-setKickHandler(() => toast("تم حذف حسابك من المدير، وتم تسجيل خروجك", "err", 7000));
+setKickHandler((msg) => toast(msg || "تم إيقاف حسابك وتم تسجيل خروجك", "err", 9000));
 let lastNotifKey = null;
 function updateBell() {
   const b = $("#nbadge"); if (!b) return;
@@ -150,6 +150,7 @@ subscribe(updateBell);
 tab = fixTab();
 watchAuth(
   async () => {
+    clearKick();
     await initBranding(); signedIn = true; renderShell();
     // تسجيل رمز الجهاز تلقائيًا: العامل يقرأ devices حيث repId == معرّف المندوب
     syncDeviceToken().then(() => { try { scheduleRender(); } catch (e) {} }).catch(() => {});

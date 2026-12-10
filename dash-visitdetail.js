@@ -36,7 +36,7 @@ export function visitDetail(v, onDone) {
     ["حالة الزيارة", VISIT_KIND[v.kind] || ""],
     ["التاريخ والوقت", `${fmtShortDate(v.dayKey)} ${fmtTime(v.deviceTime)}`],
     ["وقت السيرفر", v.serverTime ? toDate(v.serverTime).toLocaleString(dateLoc()) : "—"],
-    ["حالة الموقع", LOC_STATUS[v.locationStatus]?.label || ""],
+    ...(LOC_STATUS[v.locationStatus]?.label ? [["حالة الموقع", LOC_STATUS[v.locationStatus].label]] : []),
     ["الشك في الموقع", risk.level === "unknown" ? "مفيش بيانات موقع" : `${risk.label}${risk.score ? ` — درجة ${risk.score} من 100` : ""}`],
     ["المسافة عن العيادة", `${fmtDist(v.refDistance)} (الحد ${v.radius || 150} م)`],
     ["مصدر التسجيل", visitSource(v).label + (v.geo && v.geo.mock && v.geo.mock.model ? ` — ${v.geo.mock.model}` : "")],

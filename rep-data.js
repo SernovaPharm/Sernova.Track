@@ -1,7 +1,7 @@
 import { auth, db } from "./shared-firebase-config.js";
 import { loadBranding } from "./shared-branding.js";
 import {
-  collection, doc, getDoc, setDoc, query, where, onSnapshot, writeBatch, serverTimestamp, deleteDoc, updateDoc,
+  collection, doc, getDoc, getDocFromServer, setDoc, query, where, onSnapshot, writeBatch, serverTimestamp, deleteDoc, updateDoc,
   signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword, reauthenticateWithCredential, EmailAuthProvider
 } from "./shared-fb.js";
 import { drName, stripDr, drDays, normCode, repEmail, doctorId, evalLocation, dayKeyOf, isoNow, planItems, S, validDayKey, serverDayKey } from "./shared-utils.js";
@@ -82,8 +82,14 @@ export async function changePin(oldPin, newPin) {
 
 // يتحقق من الدور والحالة ثم يبدأ الاستماع للبيانات
 let pendingNotice = "";
+let kickMsg = "";
+// لو التطبيق اتقفل/اتعمل له تحميل بعد الطرد: الرسالة تفضل ظاهرة على شاشة الدخول
+try { const k0 = localStorage.getItem("pt-kick"); if (k0) { kickMsg = k0; pendingNotice = k0; localStorage.removeItem("pt-kick"); } } catch (e) {}
 export const peekNotice = () => pendingNotice;
 export const clearNotice = () => { pendingNotice = ""; };
+// سبب الخروج الإجباري (حذف/إيقاف/تغيير كود): شاشة الدخول بتعرضه للمندوب
+export const peekKick = () => kickMsg;
+export const clearKick = () => { kickMsg = ""; pendingNotice = ""; };
 export function watchAuth(onUser, onNone, onError) {
   return onAuthStateChanged(auth, async u => {
     if (!u) { stopListeners(); return onNone(); }
@@ -96,8 +102,8 @@ export function watchAuth(onUser, onNone, onError) {
         return onNone();
       }
       const r = await getDoc(doc(db, "users", p.data().repId));
-      if (!r.exists()) throw new Error("بيانات المندوب غير موجودة.");
-      if (r.data().status !== "active") { await signOut(auth); throw new Error("حسابك موقوف. تواصل مع المدير."); }
+      if (!r.exists()) throw new Error("تم حذف حسابك من قبل المدير. تواصل مع المدير لو ده مش متوقع.");
+      if (r.data().status !== "active") { await signOut(auth); throw new Error("تم إيقاف حسابك من قبل المدير. تواصل مع المدير."); }
       pendingNotice = ""; state.uid = u.uid; state.repId = p.data().repId; state.rep = { id: r.id, ...r.data() };
       startListeners(); onUser(state.rep);
     } catch (e) { stopListeners(); onError(e); }
@@ -105,6 +111,32 @@ export function watchAuth(onUser, onNone, onError) {
 }
 
 let onKicked = () => {};
+let kicked = false;
+
+// يسأل السيرفر نفسه (مش الكاش): هل حساب المندوب لسه موجود وفعّال وبنفس الكود؟
+export async function verifyAccess() {
+  const rid = state.repId;
+  if (!rid || kicked) return true;
+  try {
+    const r = await getDocFromServer(doc(db, "users", rid));
+    if (!r.exists()) { state.kick && state.kick("تم حذف حسابك من قبل المدير، وتم تسجيل خروجك من التطبيق."); return false; }
+    const dd = r.data() || {};
+    if (S(dd.status) !== "active") { state.kick && state.kick("تم إيقاف حسابك من قبل المدير، وتم تسجيل خروجك من التطبيق. تواصل مع المدير."); return false; }
+    const cd = S(dd.code);
+    if (cd && state.rep && state.rep.code && cd !== S(state.rep.code)) { state.kick && state.kick("تم تغيير كود الدخول بتاعك من قبل المدير. سجّل دخول بالكود الجديد."); return false; }
+    return true;
+  } catch (e) {
+    if ((e.code || "").includes("permission-denied")) { state.kick && state.kick("تم إيقاف حسابك من قبل المدير، وتم تسجيل خروجك من التطبيق. تواصل مع المدير."); return false; }
+    return true;   // نت مقطوع أو خطأ شبكة: مانطردش المندوب بسبب النت
+  }
+}
+let accessTimer = null;
+function watchAccess() {
+  clearInterval(accessTimer);
+  accessTimer = setInterval(() => { if (!document.hidden) verifyAccess(); }, 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) verifyAccess(); });
+  window.addEventListener("online", () => verifyAccess());
+}
 export function setKickHandler(f) { onKicked = f; }
 function startListeners() {
   stopListeners();
@@ -125,10 +157,26 @@ function startListeners() {
   if (state.uid !== rid) permWatch(state.uid, "b");
   const fail = k => e => { console.error(k, e); state.ready[k] = true; notify(); };
   // لو المدير حذف حساب المندوب: يخرج تلقائيًا من التطبيق
-  let kicked = false;
-  const kick = () => { if (kicked) return; kicked = true; stopListeners(); signOut(auth).catch(() => {}); onKicked(); };
-  state.listeners.push(onSnapshot(doc(db, "users", rid), s => { if (!s.exists() && !(s.metadata && s.metadata.fromCache)) kick(); },
-    e => { if ((e.code || "").includes("permission-denied")) kick(); }));
+  kicked = false;
+  const kick = (reason) => {
+    if (kicked) return; kicked = true;
+    kickMsg = reason || "تم إيقاف حسابك. تواصل مع المدير.";
+    pendingNotice = kickMsg;
+    try { localStorage.setItem("pt-kick", kickMsg); } catch (e) {}
+    stopListeners(); signOut(auth).catch(() => {}); onKicked(kickMsg);
+  };
+  state.kick = kick;
+  // المدير حذف الحساب / وقفه / غيّر كود الدخول → خروج فوري برسالة واضحة
+  state.listeners.push(onSnapshot(doc(db, "users", rid), s => {
+    if (s.metadata && s.metadata.fromCache) return;
+    if (!s.exists()) return kick("تم حذف حسابك من قبل المدير، وتم تسجيل خروجك من التطبيق.");
+    const dd = s.data() || {};
+    if (S(dd.status) !== "active") return kick("تم إيقاف حسابك من قبل المدير، وتم تسجيل خروجك من التطبيق. تواصل مع المدير.");
+    const cd = S(dd.code);
+    if (cd && state.rep && state.rep.code && cd !== S(state.rep.code)) return kick("تم تغيير كود الدخول بتاعك من قبل المدير. سجّل دخول بالكود الجديد.");
+  }, e => { if ((e.code || "").includes("permission-denied")) kick("تم إيقاف حسابك من قبل المدير، وتم تسجيل خروجك من التطبيق. تواصل مع المدير."); }));
+  // تأكيد الصلاحية من السيرفر: أول ما يفتح، كل دقيقة، ومع كل عودة للتطبيق أو رجوع النت
+  verifyAccess(); watchAccess();
   state.listeners.push(onSnapshot(query(collection(db, "doctors"), where("repId", "==", rid)), opt, s => {
     state.doctors = new Map(s.docs.map(d => [d.id, { id: d.id, ...d.data(), name: drName(S(d.data().name)), area: S(d.data().area), specialty: S(d.data().specialty), phone: S(d.data().phone), address: S(d.data().address), repId: S(d.data().repId) }])); state.ready.d = true; notify();
   }, fail("d")));
@@ -165,6 +213,7 @@ export async function markNotifsRead() {
   await b.commit().catch(() => {});
 }
 function stopListeners() {
+  clearInterval(accessTimer);
   state.perms = null;
   state.listeners.forEach(u => u()); state.listeners = [];
   state.doctors = new Map(); state.plans = new Map(); state.visits = []; state.products = []; state.notifs = []; state.managers = []; state.ready = { d: false, p: false, v: false };

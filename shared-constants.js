@@ -19,7 +19,7 @@ export const DAYS = [
 ];
 
 export const LOC_STATUS = {
-  matched: { label: "جوّه الحدود", cls: "success" },
+  matched: { label: "", cls: "success" },   // بطلب من البشمهندس (10 ديسمبر): الشيب الأخضر «جوّه الحدود» ميتعرضش في الواجهة
   mismatch: { label: "برّه الحدود", cls: "danger" },
   reference: { label: "موقع مرجعي", cls: "gold" },
   pending: { label: "بانتظار المزامنة", cls: "secondary" },

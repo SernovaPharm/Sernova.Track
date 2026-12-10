@@ -406,7 +406,7 @@ export function viewHistory(el) {
         const part = { name: "الزيارة", headers: ["البند", "القيمة"], rows: [
           ["الطبيب", v.doctorName], ["المنطقة", v.area || ""], ["التاريخ والوقت", `${fmtShortDate(v.dayKey)} ${fmtTime(v.deviceTime)}`],
           ["نوع الزيارة", VISIT_KIND[v.kind] || ""], ["فردية/مزدوجة", (VISIT_TYPE[v.visitType] || VISIT_TYPE.single) + (v.withManager ? " مع " + v.withManager : "")],
-          ["حالة الموقع", LOC_STATUS[v.locationStatus]?.label || ""], ["دقة GPS (م)", v.accuracy ?? ""],
+          ...(LOC_STATUS[v.locationStatus]?.label ? [["حالة الموقع", LOC_STATUS[v.locationStatus].label]] : []), ["دقة GPS (م)", v.accuracy ?? ""],
           ["المسافة عن العيادة (م)", v.refDistance != null ? Math.round(v.refDistance) : ""],
           ["المنتجات", (v.products || []).join("، ") || "—"], ["العينات", (v.samples || []).join("، ") || "—"], ["الملاحظات", v.notes || ""]
         ] };

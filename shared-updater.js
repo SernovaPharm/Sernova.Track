@@ -1,5 +1,12 @@
 // تحديث التطبيق: يقرأ رقم النسخة المنشورة من version.json ويقارنه برقم النسخة اللي شغالة في الكود.
-// قواعد النسخة 1.66:
+// قواعد النسخة 1.68:
+//  • 1.68: (١) تحديث فوري: فحص version.json كل 45 ثانية + عند العودة للتطبيق، وتحديث السيرفس وركر.
+//    (٢) المندوب المحذوف أو الموقوف أو اللي اتغيّر كوده بيتطرد فورًا برسالة عربي واضحة،
+//    والتأكد من السيرفر مع كل فتح وكل مزامنة وكل دقيقة.
+//  • قواعد النسخة 1.67:
+//  • 1.67: شيلنا الشيب الأخضر «جوّه الحدود» من كل الواجهات (مدير + مندوب). باقي الحالات زي ما هي،
+//    والحساب نفسه ما اتغيّرش. Fake GPS visit زي ما هو.
+//  • قواعد النسخة 1.66:
 //  • 1.66: مودال التأكيد مكوّن مستقل: أوفرلاي غامق + كارت في النص + زرارين كبار، ثابت في الداكن والفاتح.
 //  • قواعد النسخة 1.65:
 //  • 1.65: وضع «تحديد» في الجداول: تعليم أكثر من صف، «تحديد الكل»، «حذف (العدد)» بمودال تأكيد عربي
@@ -30,15 +37,16 @@
 //    عشان كاش المتصفح (10 دقايق على GitHub Pages) ما يرجّعش نفس الملف القديم ويعيد التنبيه.
 //  • لا يلمس سيرفس وركر الإشعارات (push-scope) ولا كاشه ولا اشتراك الإشعارات.
 
-export const APP_BUILD = "1.66";
+export const APP_BUILD = "1.68";
 
 const VURL = "version.json";
-const EVERY = 5 * 60 * 1000;   // فحص دوري
+const EVERY = 45 * 1000;       // فحص دوري سريع: أي رفع جديد يوصل في أقل من دقيقة
+const SW_EVERY = 3 * 60 * 1000;  // كل 3 دقايق نطلب من السيرفس وركر يشوف نفسه
 const GAP = 10 * 1000;         // أقل مدة بين فحصين تلقائيين
 const DONE = "pt-upd-done";    // آخر نسخة اتنبه عليها في الفتحة الحالية (sessionStorage)
 const TRY = "pt-upd-try";      // محاولات إعادة التحميل التلقائي لنفس النسخة (sessionStorage)
 
-let last = 0, busy = false, started = false;
+let last = 0, busy = false, started = false, lastSw = 0;
 
 const $ = (s) => document.querySelector(s);
 const readLS = (k) => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
@@ -97,6 +105,21 @@ async function hardReload() {
   location.replace(u.href);
 }
 
+// نطلب من السيرفس وركر يشيّك على نسخته (sw.js) عشان مايفضلش على كاش قديم
+async function pokeSw(force) {
+  if (!("serviceWorker" in navigator)) return;
+  const t = Date.now();
+  if (!force && t - lastSw < SW_EVERY) return;
+  lastSw = t;
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    for (const r of regs) {
+      if (String(r.scope || "").indexOf("push-scope") >= 0) continue;  // سيرفس وركر الإشعارات: لا نلمسه
+      try { await r.update(); } catch (e) {}
+    }
+  } catch (e) {}
+}
+
 const triesFor = (b) => { const v = readSS(TRY); const p = v.split("|"); return p[0] === b ? (+p[1] || 0) : 0; };
 
 function begin(build) {
@@ -125,6 +148,7 @@ export async function checkNow(force) {
     b = String((j && (j.build || j.v)) || "");
   } catch (e) { return false; }
   if (!b) return false;
+  pokeSw(force);
   if (!isNewer(b, APP_BUILD)) {                            // نفس النسخة أو أقدم: مفيش تحديث
     if (readSS(DONE) === b) writeSS(DONE, "");
     return false;

@@ -16,7 +16,7 @@ const TITLES = {
   executed: "الزيارات المنفذة", overdue: "الزيارات المتأخرة", rate: "نسبة تنفيذ الخطة", mismatch: "زيارات غير مطابقة للموقع"
 };
 
-const chip = st => `<span class="badge-soft b-${LOC_STATUS[st]?.cls || "secondary"}">${esc(t(LOC_STATUS[st]?.label || ""))}</span>`;
+const chip = st => LOC_STATUS[st]?.label ? `<span class="badge-soft b-${LOC_STATUS[st].cls || "secondary"}">${esc(t(LOC_STATUS[st].label))}</span>` : "";
 const ini = s => (s || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
 const emptyRow = msg => `<div class="empty"><i class="bi bi-inbox"></i>${esc(t(msg))}</div>`;
 

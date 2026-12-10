@@ -66,7 +66,7 @@ export function skeleton(n = 4) { return Array.from({ length: n }, () => '<div c
 export function empty(icon, text) { return `<div class="empty"><i class="bi ${icon}"></i>${text}</div>`; }
 export function locBadge(v) {
   const s = LOC_STATUS[v._pending ? "pending" : v.locationStatus] || LOC_STATUS.matched;
-  return `<span class="badge-soft b-${s.cls}">${s.label}</span>`;
+  return s.label ? `<span class="badge-soft b-${s.cls}">${s.label}</span>` : "";
 }
 
 

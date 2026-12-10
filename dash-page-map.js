@@ -43,7 +43,7 @@ function openPlace(at, order) {
   const initials = (first.repName || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
   const iniDoc = (first.doctorName || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("");
   const av = rr && rr.photo ? `<img src="${esc(rr.photo)}" alt="">` : esc(initials);
-  const chip = v => `<span class="badge-soft b-${LOC_STATUS[v.locationStatus]?.cls || "secondary"}">${esc(t(LOC_STATUS[v.locationStatus]?.label || ""))}</span>`;
+  const chip = v => LOC_STATUS[v.locationStatus]?.label ? `<span class="badge-soft b-${LOC_STATUS[v.locationStatus].cls || "secondary"}">${esc(t(LOC_STATUS[v.locationStatus].label))}</span>` : "";
   // الشك في الموقع + المسافة + مصدر التسجيل: نفس معلومات تفاصيل الزيارة مختصرة
   const riskPill = r => r.level === "suspect"
     ? `<span class="risk-pill"><i class="bi bi-exclamation-triangle-fill"></i> <span dir="ltr">Fake GPS visit</span><span class="risk-score">${r.score}</span></span>`
