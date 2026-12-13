@@ -2,7 +2,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache
+  initializeFirestore, memoryLocalCache
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 export const firebaseConfig = {
@@ -16,10 +16,5 @@ export const firebaseConfig = {
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-// تخزين محلي دائم: يسمح بتسجيل الزيارات دون إنترنت ومزامنتها لاحقًا
-const isDashboard = /dashboard/i.test(location.pathname);
-export const db = initializeFirestore(app, {
-  localCache: isDashboard
-    ? memoryLocalCache()   // لوحة المدير تعمل بالإنترنت فقط
-    : persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-});
+// Keep query data only in memory. Persistent snapshots from older builds are not opened.
+export const db = initializeFirestore(app, { localCache: memoryLocalCache() });

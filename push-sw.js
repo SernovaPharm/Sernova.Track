@@ -17,7 +17,7 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage(function (payload) {
   const n = payload.notification || {};
   const d = payload.data || {};
-  const title = n.title || d.title || "سيرنوفا";
+  const title = n.title || d.title || "Sernova";
   const body = n.body || d.body || "";
   return self.registration.showNotification(title, {
     body: body,

@@ -46,16 +46,21 @@
 //    عشان كاش المتصفح (10 دقايق على GitHub Pages) ما يرجّعش نفس الملف القديم ويعيد التنبيه.
 //  • لا يلمس سيرفس وركر الإشعارات (push-scope) ولا كاشه ولا اشتراك الإشعارات.
 
-export const APP_BUILD = "1.71";
+import { APP_BUILD } from "./shared-build.js";
+export { APP_BUILD };   // المصدر الوحيد: version.json → shared-build.js (بيتولّد بـ build.mjs)
 
 const VURL = "version.json";
-const EVERY = 45 * 1000;       // فحص دوري سريع: أي رفع جديد يوصل في أقل من دقيقة
+const EVERY = 40 * 1000;       // v2.17: فحص كل 40 ثانية — التحديث بيحصل لوحده من غير أي ضغط
 const SW_EVERY = 3 * 60 * 1000;  // كل 3 دقايق نطلب من السيرفس وركر يشوف نفسه
 const GAP = 10 * 1000;         // أقل مدة بين فحصين تلقائيين
+const MAX_TRY = 1;            // محاولتين reload لنفس النسخة وبعدها بنسكت خالص (حماية من حلقة التحديث)
+const DEFER_MAX = 90 * 1000;  // أقصى تأجيل لو فيه نافذة/فورم مفتوح
+const CORE = ["./shared-sections.js","./rep-work-requests.js","./shared-work-requests.js","./dash-analytics.js","./dash-app.js","./dash-common.js","./dash-data.js","./dash-kpidetail.js","./dash-page-accounts.js","./dash-page-blank.js","./dash-page-bplans.js","./dash-page-customers.js","./dash-page-ffpeople.js","./dash-page-ffproducts.js","./dash-page-ffteams.js","./dash-page-managers.js","./dash-page-map.js","./dash-page-overview.js","./dash-page-perms.js","./dash-page-plans.js","./dash-page-requests.js","./dash-page-ops.js","./dash-page-rep.js","./dash-page-repnew.js","./dash-page-reports.js","./dash-page-reps.js","./dash-page-settings.js","./dash-page-soon.js","./dash-page-visits.js","./dash-pushui.js","./dash-ui.js","./dash-visitdetail.js","./dash.css","./dashboard.html","./index.html","./push-sw.js","./rep-app.js","./rep-data.js","./rep-gps.js","./rep-install.js","./rep-ui.js","./rep-views.js","./rep.css","./rep.html","./shared-branding.js","./shared-bulk.js","./shared-constants.js","./shared-fb.js","./shared-ff.js","./shared-firebase-config.js","./shared-i18n-data.js","./shared-build.js","./shared-title.js","./shared-i18n.js","./shared-libs.js","./shared-perms.js","./shared-push-config.js","./shared-push.js","./shared-reportkit.js","./shared-risk.js","./shared-theme.css","./shared-theme.js","./shared-updater.js","./shared-utils.js"];
 const DONE = "pt-upd-done";    // آخر نسخة اتنبه عليها في الفتحة الحالية (sessionStorage)
 const TRY = "pt-upd-try";      // محاولات إعادة التحميل التلقائي لنفس النسخة (sessionStorage)
+const GIVEUP = "pt-upd-giveup";  // نسخة استسلمنا فيها: مفيش محاولة ولا مربع تاني لنفس النسخة
 
-let last = 0, busy = false, started = false, lastSw = 0;
+let last = 0, busy = false, started = false, lastSw = 0, deferFrom = 0, deferTimer = null;
 
 const $ = (s) => document.querySelector(s);
 const readLS = (k) => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
@@ -74,23 +79,19 @@ export function isNewer(a, b) {
   return false;
 }
 
-/* ---------- الرسالة ---------- */
-function overlay(manual) {
-  if ($("#pt-upd")) return;
-  const d = document.createElement("div");
-  d.id = "pt-upd";
-  d.setAttribute("dir", "rtl");
-  d.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(6,14,28,.72);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px;font-family:inherit";
-  d.innerHTML = `<div style="width:100%;max-width:340px;background:#0B1F3A;color:#fff;border:1px solid rgba(201,162,75,.55);border-radius:20px;padding:26px 20px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45)">
-    <div style="width:62px;height:62px;margin:0 auto 14px;border-radius:50%;background:linear-gradient(135deg,#C9A24B,#E8D5A3);display:flex;align-items:center;justify-content:center;color:#0B1F3A;font-size:30px;font-weight:800">↻</div>
-    <div style="font-weight:800;font-size:1.12rem;margin-bottom:6px">تم تحديث التطبيق</div>
-    <div style="color:#E8D5A3;font-size:.95rem" id="pt-upd-sub">${manual ? "اضغط الزر لتحميل النسخة الجديدة" : "جاري التحديث…"}</div>
-    ${manual ? "" : `<div style="margin-top:16px;height:4px;border-radius:4px;background:rgba(255,255,255,.15);overflow:hidden"><div style="height:100%;width:38%;background:#C9A24B;border-radius:4px;animation:ptupd 1.1s ease-in-out infinite"></div></div>`}
-    ${manual ? `<button id="pt-upd-btn" style="margin-top:18px;width:100%;border:0;border-radius:12px;padding:12px;font-weight:800;background:#C9A24B;color:#0B1F3A;font-family:inherit;font-size:1rem">تحديث الآن</button>` : ""}
-  </div>
-  <style>@keyframes ptupd{0%{transform:translateX(160%)}100%{transform:translateX(-160%)}}</style>`;
-  document.body.appendChild(d);
-  if (manual) $("#pt-upd-btn").onclick = () => { const b = $("#pt-upd-btn"); if (b) { b.disabled = true; b.textContent = "جاري التحديث…"; } hardReload(); };
+/* ---------- تحميل الملفات من الشبكة مباشرة (يتخطى كاش المتصفح) ---------- */
+async function warm() {
+  try { await Promise.all(CORE.map((f) => fetch(f, { cache: "reload" }).catch(() => {}))); } catch (e) {}
+}
+
+/* ---------- هل فيه حاجة المستخدم بيكتبها دلوقتي؟ ---------- */
+function uiBusy() {
+  try {
+    if (document.querySelector(".modal.show") || document.querySelector(".cf-bg")) return true;
+    const ae = document.activeElement;
+    if (ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName) && String(ae.value || "").trim()) return true;
+  } catch (e) {}
+  return false;
 }
 
 /* ---------- إعادة التحميل بقوة ---------- */
@@ -105,7 +106,7 @@ async function hardReload() {
   } catch (e) {}
   try {
     const ks = await caches.keys();
-    await Promise.all(ks.filter((k) => !/push/i.test(k)).map((k) => caches.delete(k)));
+    await Promise.all(ks.filter((k) => /^pt-sernova-v/.test(k) && k !== `pt-sernova-v${APP_BUILD}`).map((k) => caches.delete(k)));
   } catch (e) {}
   // الأهم: نجيب ملف النسخة من الشبكة قبل إعادة التحميل، فكاش المتصفح ما يرجّعش النسخة القديمة
   try { await fetch("./shared-updater.js", { cache: "reload" }); } catch (e) {}
@@ -125,22 +126,41 @@ async function pokeSw(force) {
     for (const r of regs) {
       if (String(r.scope || "").indexOf("push-scope") >= 0) continue;  // سيرفس وركر الإشعارات: لا نلمسه
       try { await r.update(); } catch (e) {}
+      // v2.20: نفعّل النسخة الجديدة فورًا بدل ما تفضل waiting لحد ما كل التابات تقفل
+      try { if (r.waiting) r.waiting.postMessage({ type: "SKIP_WAITING" }); } catch (e) {}
     }
   } catch (e) {}
 }
 
 const triesFor = (b) => { const v = readSS(TRY); const p = v.split("|"); return p[0] === b ? (+p[1] || 0) : 0; };
 
+let BUILD_SEEN = "";
+
 function begin(build) {
   busy = true;
-  writeSS(DONE, build);                                   // اتنبهنا في الفتحة دي (بتتصفّر مع كل فتح)
+  BUILD_SEEN = build;
+  writeSS(DONE, build);
   const n = triesFor(build) + 1;
   writeSS(TRY, build + "|" + n);
-  const ae = document.activeElement;
-  const idle = !document.querySelector(".modal.show") && !(ae && ["INPUT", "TEXTAREA", "SELECT"].includes(ae.tagName));
-  const auto = idle && n <= 1;                            // محاولة تلقائية واحدة بس
-  overlay(!auto);
-  if (auto) setTimeout(hardReload, 1400);
+  // تحديث تلقائي مرة واحدة لكل إصدار منشور،
+  // عشان لو الأرقام مش متطابقة في النسخة المنشورة التطبيق مايفضلش يلف في حلقة.
+  if (n > MAX_TRY) { writeSS(GIVEUP, build); busy = false; return; }
+  // v2.20: تحديث صامت تمامًا — مفيش أوفرلاي ولا زرار ولا رسالة. بينضّف الكاش ويحمّل الملفات ويعمل reload لوحده.
+  setTimeout(() => silentUpdate(build), 300);
+}
+
+// التحديث الصامت: SW update → مسح الكاشات (ما عدا push) → تحميل الملفات من الشبكة → reload بـ_v و_t
+async function silentUpdate(build) {
+  try { await pokeSw(true); } catch (e) {}
+  try {
+    const ks = await caches.keys();
+    await Promise.all(ks.filter((k) => /^pt-sernova-v/.test(k) && k !== `pt-sernova-v${build}`).map((k) => caches.delete(k)));
+  } catch (e) {}
+  try { await Promise.race([warm(), new Promise((r) => setTimeout(r, 8000))]); } catch (e) {}
+  const u = new URL(location.href);
+  u.searchParams.set("_v", build || APP_BUILD);
+  u.searchParams.set("_t", String(Date.now()));
+  location.replace(u.href);
 }
 
 /* ---------- الفحص ---------- */
@@ -151,33 +171,46 @@ export async function checkNow(force) {
   last = t;
   let b = "";
   try {
-    const r = await fetch(VURL + "?t=" + t, { cache: "no-store" });
+    const ac = new AbortController();
+    const to = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 4000);   // الفحص ما يعلّقش التطبيق على شبكة بطيئة
+    let r;
+    try { r = await fetch(VURL + "?t=" + t, { cache: "no-store", signal: ac.signal }); }
+    finally { clearTimeout(to); }
     if (!r.ok) return false;
     const j = await r.json();
     b = String((j && (j.build || j.v)) || "");
   } catch (e) { return false; }
   if (!b) return false;
+  if (readSS(GIVEUP) === b) return false;   // استسلمنا للنسخة دي قبل كده في نفس الفتحة
   pokeSw(force);
   if (!isNewer(b, APP_BUILD)) {                            // نفس النسخة أو أقدم: مفيش تحديث
     if (readSS(DONE) === b) writeSS(DONE, "");
     return false;
   }
-  if (readSS(DONE) === b) return false;                    // اتنبهنا على النسخة دي في الفتحة الحالية
+  if (triesFor(b) >= MAX_TRY || new URL(location.href).searchParams.get("_v") === b) { writeSS(GIVEUP, b); return false; }
+  // لو المستخدم بيكتب أو فيه نافذة مفتوحة: نستنى شوية (بحد أقصى 90 ثانية) وبعدين نحدّث برضه
+  if (uiBusy() && Date.now() - deferFrom < DEFER_MAX) {
+    if (!deferFrom) deferFrom = Date.now();
+    if (!deferTimer) deferTimer = setTimeout(() => { deferTimer = null; checkNow(true); }, 5000);
+    return true;
+  }
+  deferFrom = 0;
   begin(b);
   return true;
 }
 
 // قبل أي عملية مهمة: لو فيه نسخة جديدة، يوقف العملية ويبدأ التحديث
 export async function guardAction() {
-  if (busy) throw new Error("جاري تحديث التطبيق… لحظة");
-  const has = await checkNow(true);
-  if (has || busy) throw new Error("جاري تحديث التطبيق… لحظة");
+  if (busy) throw new Error("App is updating… one moment");
+  // مش بنستنى الشبكة قبل كل عملية: الفحص التلقائي اللي شغال كل 45 ثانية كفاية،
+  // وإلا كل حفظ أو حذف كان بيستنى round-trip كامل على الشبكة (وده كان بيحسّس التطبيق بالبطء)
+  if (Date.now() - last > 45 * 1000) { const has = await checkNow(true); if (has || busy) throw new Error("App is updating… one moment"); }
 }
 
 export function initUpdate() {
   if (started) return;
   started = true;
-  setTimeout(() => checkNow(true), 2500);
+  checkNow(true);
   setInterval(() => checkNow(), EVERY);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkNow(); });
   window.addEventListener("focus", () => checkNow());

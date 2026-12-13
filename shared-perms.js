@@ -4,45 +4,50 @@
 
 export const GROUPS = [
   {
-    g: "tabs", l: "تابات تطبيق المندوب", who: "rep", items: [
-      { k: "today", l: "تاب اليوم" },
-      { k: "plan", l: "تاب الخطة" },
-      { k: "doctors", l: "تاب الأطباء" },
-      { k: "history", l: "تاب السجل" }
+    g: "tabs", l: "Rep app tabs", who: "rep", items: [
+      { k: "today", l: "Today tab" },
+      { k: "plan", l: "Plan tab" },
+      { k: "doctors", l: "Doctors tab" },
+      { k: "history", l: "History tab" }
     ]
   },
   {
-    g: "pages", l: "صفحات لوحة المدير", who: "mgr", items: [
-      { k: "overview", l: "الرئيسية" },
-      { k: "reps", l: "المناديب" },
-      { k: "managers", l: "المديرون" },
-      { k: "doctors", l: "الأطباء" },
-      { k: "plans", l: "الخطط الأسبوعية" },
-      { k: "visits", l: "سجل الزيارات" },
-      { k: "map", l: "خريطة المتابعة" },
-      { k: "reports", l: "مركز التقارير" },
-      { k: "settings", l: "الإعدادات" }
+    g: "pages", l: "Dashboard pages", who: "mgr", items: [
+      { k: "overview", l: "Overview" },
+      { k: "ff-employees", l: "Employees (Field Force)" },
+      { k: "ff-managers", l: "Field Force managers" },
+      { k: "ff-teams", l: "Teams" },
+      { k: "ff-products", l: "Products" },
+      { k: "customers", l: "Customers" },
+      { k: "reps", l: "Reps" },
+      { k: "managers", l: "Managers" },
+      { k: "doctors", l: "Doctors" },
+      { k: "plans", l: "Weekly plans" },
+      { k: "visits", l: "Visits log" },
+      { k: "map", l: "Tracking map" },
+      { k: "reports", l: "Reports center" },
+      { k: "settings", l: "Settings" }
     ]
   },
   {
-    g: "reports", l: "التقارير", who: "any", items: [
-      { k: "daily", l: "تقرير يومي" },
-      { k: "weekly", l: "تقرير أسبوعي" },
-      { k: "monthly", l: "تقرير شهري" },
-      { k: "rep", l: "تقرير أداء مندوب" },
-      { k: "area", l: "تقرير أداء منطقة" },
-      { k: "mismatch", l: "الزيارات غير المطابقة" },
-      { k: "late", l: "الزيارات المتأخرة" },
-      { k: "doctors", l: "الأطباء الذين تمت زيارتهم" },
-      { k: "plan", l: "مقارنة المخطط والمنفذ" }
+    g: "reports", l: "Reports", who: "any", items: [
+      { k: "daily", l: "Daily report" },
+      { k: "weekly", l: "Weekly report" },
+      { k: "monthly", l: "Monthly report" },
+      { k: "rep", l: "Rep performance report" },
+      { k: "area", l: "Area performance report" },
+      { k: "mismatch", l: "Mismatched visits" },
+      { k: "late", l: "Late visits" },
+      { k: "doctors", l: "Doctors who were visited" },
+      { k: "plan", l: "Planned vs done comparison" }
     ]
   },
   {
-    g: "actions", l: "أزرار وعمليات", who: "any", items: [
-      { k: "print", l: "الطباعة / PDF" },
-      { k: "export", l: "تصدير Excel" },
-      { k: "addDoctor", l: "إضافة طبيب (عند المندوب)" },
-      { k: "unplanned", l: "تسجيل زيارة غير مخططة" }
+    g: "actions", l: "Buttons and actions", who: "any", items: [
+      { k: "print", l: "Print / PDF" },
+      { k: "export", l: "Export Excel" },
+      { k: "addDoctor", l: "Add doctor (in the rep app)" },
+      { k: "unplanned", l: "Log an unplanned visit" }
     ]
   }
 ];

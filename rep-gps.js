@@ -1,17 +1,17 @@
 import { MAX_ACCURACY_M, ACCEPT_ACCURACY_M, GPS_ATTEMPTS, GPS_TIMEOUT_MS, GPS_WATCH_MS } from "./shared-constants.js";
 
-// أقصى وقت كلي لمحاولة تحديد الموقع. بعد كده بنرجع برسالة واضحة بدل ما الشاشة تعلّق.
+// أقصى وقت كلي لattempt تحديد Location. بعد كده بنرجع برسالة واضحة بدل mا الشاشة تعلّق.
 const TOTAL_MS = 40000;
 
 const ERR = {
-  denied: "تم رفض إذن الموقع. فعّل إذن الموقع للمتصفح من إعدادات الهاتف ثم اضغط «حدد موقعي تاني».",
-  deniedApp: "إذن الموقع مقفول للتطبيق. افتح: إعدادات الموبايل ← التطبيقات ← سيرنوفا تراك ← الأذونات ← الموقع ← السماح، وبعدين اضغط «حدد موقعي تاني».",
-  disabled: "خدمة الموقع (GPS) مقفولة على الموبايل. افتح إعدادات الموبايل وفعّل «الموقع»، وبعدين اضغط «حدد موقعي تاني».",
-  unavailable: "تعذر تحديد موقعك. تأكد إن GPS شغال وخرج لمكان مفتوح، واضغط «حدد موقعي تاني».",
-  timeout: "تحديد الموقع خد وقت أطول من اللازم. اضغط «حدد موقعي تاني» وحاول تاني في مكان مفتوح.",
-  accuracy: `تعذر تحديد موقع مقبول (أسوأ من ${ACCEPT_ACCURACY_M} متر) بعد ${GPS_ATTEMPTS} محاولات. اقترب من نافذة أو الشارع واضغط «حدد موقعي تاني».`,
-  insecure: "الموقع الجغرافي يعمل فقط عند فتح التطبيق من رابط آمن (HTTPS). افتح التطبيق من الرابط الرسمي.",
-  unsupported: "هذا المتصفح لا يدعم تحديد الموقع."
+  denied: "Location permission was denied. Allow location for the browser in the phone settings, then tap Locate again..",
+  deniedApp: "Location permission is off for the app. Open: phone settings ← apps ← Sernova Track ← Permissions ← Location ← Allow, then tap Locate again..",
+  disabled: "Location services (GPS) are off on this phone. Turn on Location in the phone settings, then tap Locate again..",
+  unavailable: "Could not get your location. Make sure GPS is on, step outside, then tap Locate again..",
+  timeout: "Locating took too long. Tap Locate again and try from an open area..",
+  accuracy: `Could not get an acceptable location (worse than ${ACCEPT_ACCURACY_M} m) after ${GPS_ATTEMPTS} attempts. Move near a window or the street and tap Locate again..`,
+  insecure: "Location works only when the app is opened from a secure link (HTTPS). Open it from the official link..",
+  unsupported: "This browser does not support location.."
 };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -27,7 +27,7 @@ function nativeInfo() {
   } catch (e) { return null; }
 }
 
-// حقائق الموك اللي تتخزن مع الزيارة (بتظهر للمدير بس)
+// حقائق الmوك اللي تتخزن with Visit (بتظهر للmدير بس)
 export function nativeMockFacts() {
   const n = nativeInfo();
   if (!n) return null;
@@ -38,7 +38,7 @@ export function nativeMockFacts() {
   };
 }
 
-// حالة إذن الموقع وخدمة الموقع في التطبيق (لو شغال جوه APK)
+// حالة إذن Location وخدmة Location في التطبيق (لو شغال جوه APK)
 export function nativeStatus() {
   const n = nativeInfo();
   if (!n) return null;
@@ -56,7 +56,7 @@ function nativePos(n) {
   };
 }
 
-// يستنى قراءة من التطبيق لحد مدة معينة
+// يستنى قراءة from التطبيق لحد mدة withينة
 async function waitNative(ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -77,7 +77,7 @@ const permErrText = () => {
   return ERR.denied;
 };
 
-// ===== قراءة واحدة من المتصفح (بتايم أوت داخلي مضمون) =====
+// ===== قراءة واحدة from الmتصفح (بتايm orت داخلي mضmون) =====
 function once(ms, high = true) {
   return new Promise((res, rej) => {
     let done = false;
@@ -94,7 +94,7 @@ function once(ms, high = true) {
   });
 }
 
-// مراقبة سريعة لعدة ثوانٍ: تلتقط أفضل قراءة متاحة بدل الاستسلام
+// mراقبة سريعة لعدة ثوانٍ: تلتقط أفضل قراءة mتاحة بدل الاستسلاm
 function watchBest(ms, onProgress) {
   return new Promise(res => {
     let best = null, done = false, id = null;
@@ -115,15 +115,15 @@ function watchBest(ms, onProgress) {
   });
 }
 
-// يحدد الموقع لحظة الطلب فقط. الترتيب:
-// 1) قراءة نظام أندرويد (لو شغال جوه الـAPK)  2) محاولات GPS  3) قراءة شبكة (أسرع)  4) مراقبة قصيرة
-// ومهما حصل، بيرجع أو يرمي خطأ واضح خلال TOTAL_MS — الشاشة ما تعلّقش أبدًا.
+// يحدد Location لحظة الطلب فقط. الترتيب:
+// 1) قراءة نظاm أندرويد (لو شغال جوه الـAPK)  2) mحاولات GPS  3) قراءة شبكة (أسرع)  4) mراقبة قصيرة
+// وmهmا حصل,  بيرجع or يرmي خطأ واضح خلال TOTAL_MS — الشاشة mا تعلّقش أبدًا.
 async function core(onAttempt) {
   const started = Date.now();
   const budget = () => TOTAL_MS - (Date.now() - started);
   const attempt = (i, n, phase) => { try { onAttempt(i, n, phase); } catch (e) {} };
 
-  // 0) التطبيق: لو الإذن مقفول أو خدمة الموقع مقفولة، قولها على طول
+  // 0) التطبيق: لو الإذن mقفول or خدmة Location mقفولة,  قولها على طول
   const st = nativeStatus();
   if (st && st.perm === "denied") throw new Error(ERR.deniedApp);
   if (st && st.locEnabled === false) throw new Error(ERR.disabled);
@@ -138,7 +138,7 @@ async function core(onAttempt) {
   let best = null, lastErr = null;
   const keep = p => { if (p && num(p.accuracy) != null && (!best || p.accuracy < best.accuracy)) best = p; };
 
-  // 1) محاولة GPS أولى (قصيرة)
+  // 1) attempt GPS orلى (قصيرة)
   const gpsOnce = async (i, n, ms) => {
     if (!hasGeo || budget() < ms + 1000) return;
     attempt(i, n, "gps");
@@ -158,7 +158,7 @@ async function core(onAttempt) {
     await gpsOnce(1, 3, 9000);
     np = nativePos(nativeInfo()); if (accepted(np)) return finish(np);
 
-    // 2) شبكة: أسرع بكتير وبتشتغل جوه المباني — بنجربها بدري بدل ما نستنى GPS يخلص
+    // 2) شبكة: أسرع بكتير وبتشتغل جوه الmباني — بنجربها بدري بدل mا نستنى GPS يخلص
     if (hasGeo && budget() > 6000) {
       attempt(2, 3, "net");
       try {
@@ -172,10 +172,10 @@ async function core(onAttempt) {
     }
     np = nativePos(nativeInfo()); if (accepted(np)) return finish(np);
 
-    // 3) محاولة GPS تانية
+    // 3) attempt GPS تانية
     await gpsOnce(3, 3, 8000);
 
-    // 4) مراقبة قصيرة + التطبيق في نفس الوقت
+    // 4) mراقبة قصيرة + التطبيق في نفس Time
     if (budget() > 3000) {
       attempt(3, 3, "wait");
       const ms = Math.min(GPS_WATCH_MS, budget() - 1000);

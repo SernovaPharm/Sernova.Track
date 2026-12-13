@@ -18,7 +18,7 @@ export async function loadBranding() {
 export async function writeBranding(data) {
   const name = (data.name || "").trim().slice(0, 60) || DEFAULT_BRAND.name;
   const logo = typeof data.logo === "string" && data.logo.startsWith("data:image/") ? data.logo : "";
-  if (logo.length > 400000) throw new Error("الشعار كبير جدًا بعد الضغط، جرّب صورة أصغر");
+  if (logo.length > 400000) throw new Error("Logo still too large after compression, try a smaller image");
   await setDoc(doc(db, "settings", "branding"), { name, logo }, { merge: true });
   return { name, logo };
 }
@@ -35,7 +35,7 @@ export function compressLogo(file, size = 180) {
       URL.revokeObjectURL(img.src);
       res(c.toDataURL("image/png"));
     };
-    img.onerror = () => rej(new Error("تعذر قراءة الصورة"));
+    img.onerror = () => rej(new Error("Could not read image"));
     img.src = URL.createObjectURL(file);
   });
 }

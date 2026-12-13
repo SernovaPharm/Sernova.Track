@@ -1,31 +1,107 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-  <meta http-equiv="Pragma" content="no-cache">
-  <meta http-equiv="Expires" content="0">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var p=localStorage.getItem("pt-theme")||"dark";if(p==="auto")p=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",p);document.documentElement.setAttribute("data-bs-theme",p)}catch(e){}</script>
   <meta name="theme-color" content="#0B1F3A">
-  <title>سيرنوفا تراك | لوحة التحكم</title>
+  <title>Sernova Track Dashboard</title>
   <link rel="icon" href="./icon-192-v2.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
+  <link href="./shared-theme.css" rel="stylesheet">
   <link href="./dash.css" rel="stylesheet">
 </head>
 <body>
-  <div id="app"><div class="boot"><img class="boot-logo" src="./icon-192-v2.png" alt=""><div class="spinner-border text-warning mt-3"></div></div></div>
+  <div id="app"><div class="boot"><img class="boot-logo" src="./icon-192-v2.png" alt=""><div class="spinner-border text-warning mt-3"></div>
+      <div id="boot-bar-w" style="margin-top:14px;width:180px;height:6px;border-radius:6px;background:rgba(255,255,255,.16);overflow:hidden"><div id="boot-bar" style="height:100%;width:2%;background:#C9A24B;border-radius:6px;transition:width .3s ease"></div></div>
+      <div id="boot-txt" style="margin-top:8px;font-size:.8rem;color:rgba(255,255,255,.7)">Loading app… 0%</div>
+    </div></div>
   <div id="toasts" class="toast-stack"></div>
   <div id="modal-root"></div>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+  <link rel="modulepreload" href="./dash-analytics.js">
+  <link rel="modulepreload" href="./dash-app.js">
+  <link rel="modulepreload" href="./dash-common.js">
+  <link rel="modulepreload" href="./dash-data.js">
+  <link rel="modulepreload" href="./dash-kpidetail.js">
+  <link rel="modulepreload" href="./dash-page-blank.js">
+  <link rel="modulepreload" href="./dash-page-customers.js">
+  <link rel="modulepreload" href="./dash-page-ffpeople.js">
+  <link rel="modulepreload" href="./dash-page-ffproducts.js">
+  <link rel="modulepreload" href="./dash-page-ffteams.js">
+  <link rel="modulepreload" href="./dash-page-managers.js">
+  <link rel="modulepreload" href="./dash-page-map.js">
+  <link rel="modulepreload" href="./dash-page-overview.js">
+  <link rel="modulepreload" href="./dash-page-perms.js">
+  <link rel="modulepreload" href="./dash-page-plans.js">
+  <link rel="modulepreload" href="./dash-page-rep.js">
+  <link rel="modulepreload" href="./dash-page-repnew.js">
+  <link rel="modulepreload" href="./dash-page-reports.js">
+  <link rel="modulepreload" href="./dash-page-reps.js">
+  <link rel="modulepreload" href="./dash-page-settings.js">
+  <link rel="modulepreload" href="./dash-page-soon.js">
+  <link rel="modulepreload" href="./dash-page-visits.js">
+  <link rel="modulepreload" href="./dash-pushui.js">
+  <link rel="modulepreload" href="./dash-ui.js">
+  <link rel="modulepreload" href="./dash-visitdetail.js">
+  <link rel="modulepreload" href="./shared-branding.js">
+  <link rel="modulepreload" href="./shared-bulk.js">
+  <link rel="modulepreload" href="./shared-constants.js">
+  <link rel="modulepreload" href="./shared-fb.js">
+  <link rel="modulepreload" href="./shared-ff.js">
+  <link rel="modulepreload" href="./shared-firebase-config.js">
+  <link rel="modulepreload" href="./shared-i18n.js">
+  <link rel="modulepreload" href="./shared-libs.js">
+  <link rel="modulepreload" href="./shared-perms.js">
+  <link rel="modulepreload" href="./shared-push-config.js">
+  <link rel="modulepreload" href="./shared-push.js">
+  <link rel="modulepreload" href="./shared-reportkit.js">
+  <link rel="modulepreload" href="./shared-risk.js">
+  <link rel="modulepreload" href="./shared-theme.js">
+  <link rel="modulepreload" href="./shared-updater.js">
+  <link rel="modulepreload" href="./shared-utils.js">
+  <script>
+  /* مؤشر تحميل حقيقي: بنعدّ ملفات التطبيق اللي خلص تحميلها فعلاً */
+  (function () {
+    var total = document.querySelectorAll('link[rel="modulepreload"]').length || 1;
+    var done = 0, seen = Object.create(null), bar = document.getElementById("boot-bar"), txt = document.getElementById("boot-txt");
+    function paint() {
+      if (!bar) return;
+      var p = Math.min(100, Math.round((done / total) * 100));
+      bar.style.width = Math.max(2, p) + "%";
+      if (txt) txt.textContent = p < 100 ? "Loading app… " + p + "%" : "Preparing the screen…";
+    }
+    function note(url) {
+      var m = String(url || "").split("?")[0].split("/").pop();
+      if (!m || seen[m] || !/\.js$/.test(m)) return;
+      seen[m] = 1; done++; paint();
+    }
+    try {
+      new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { note(e.name); }); }).observe({ type: "resource", buffered: true });
+    } catch (e) {}
+    paint();
+    setTimeout(paint, 4000);   /* لو حاجة علّقت، المؤشر يفضل صادق ومش بيوهم إنه خلص */
+  })();
+  </script>
   <script type="module" src="./dash-app.js"></script>
-<div id="print-root" dir="rtl"></div>
+<div id="print-root" dir="ltr"></div>
+  <script>
+  // لو الشاشة ما اشتغلتش (نسخة قديمة في الكاش أو ملف ناقص) نعرض رسالة وزر إعادة تحميل بدل صفحة فاضية
+  setTimeout(function () {
+    var app = document.getElementById("app");
+    var empty = !app || app.children.length === 0 || (app.innerText || "").trim().length < 2;
+    if (!empty || window.__bootOk) return;
+    var d = document.createElement("div");
+    d.setAttribute("dir", "ltr");
+    d.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#0F1B33;color:#fff;font:15px/1.5 system-ui,sans-serif;text-align:center;padding:24px";
+    d.innerHTML = '<div style="max-width:420px"><h2 style="font-size:18px;margin:0 0 8px">This screen did not load</h2><p style="margin:0 0 16px;color:#c9d3e4">If you just updated the app, reload to finish. Otherwise check your connection and reload.</p><button id="boot-reload" style="background:#C9962B;color:#0F1B33;border:0;border-radius:8px;padding:10px 18px;font-weight:700;cursor:pointer">Reload</button></div>';
+    document.body.appendChild(d);
+    document.getElementById("boot-reload").onclick = function () { location.reload(); };
+  }, 7000);
+  </script>
 </body>
 </html>

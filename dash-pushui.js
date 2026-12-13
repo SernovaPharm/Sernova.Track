@@ -15,13 +15,13 @@ export function openPushPanel() {
   const supported = pushSupported(), configured = pushConfigured(), perm = pushPermission();
   const on = supported && configured && perm === "granted" && !!lastToken;
   const status = !configured
-    ? t("الإشعارات غير مفعّلة في هذا الإصدار بعد (مفتاح الإشعارات لم يُضف)")
+    ? t("Notifications are not enabled in this build yet (the notifications key has not been added)")
     : !supported
-      ? t("هذا المتصفح لا يدعم إشعارات الهاتف. افتح الموقع في Chrome، لا داخل تطبيق WebView")
-      : on ? t("الإشعارات تعمل على هذا الجهاز") : t("اسمح بالإشعارات ليصلك تنبيه عند وصول رسالة أو اعتماد خطة");
+      ? t("This browser does not support phone notifications. Open the site in Chrome, not inside a WebView app")
+      : on ? t("Notifications are on for this device") : t("Allow notifications to get an alert when a message or a plan approval arrives");
   const body = `<div class="${on ? "" : "mb-3"}">${esc(status)}</div>
-    ${on ? "" : `<button class="btn btn-gold w-100" id="pk-on" ${!supported || !configured ? "disabled" : ""}><i class="bi bi-bell ms-1"></i> ${t("تشغيل إشعارات الهاتف")}</button>`}`;
-  const api = modal(t("إشعارات الهاتف"), body, {
+    ${on ? "" : `<button class="btn btn-gold w-100" id="pk-on" ${!supported || !configured ? "disabled" : ""}><i class="bi bi-bell ms-1"></i> ${t("Turn on phone notifications")}</button>`}`;
+  const api = modal(t("Phone notifications"), body, {
     onMount: (wrap) => {
       const b = wrap.querySelector("#pk-on");
       if (b) b.onclick = async () => {
@@ -30,7 +30,7 @@ export function openPushPanel() {
           const tk = await enablePush();
           lastToken = tk;
           try { await saveDeviceToken(tk); } catch (e) { console.warn("token save", e); }
-          toast(t("الإشعارات تعمل على هذا الجهاز"), "ok");
+          toast(t("Notifications are on for this device"), "ok");
           api.close(); setTimeout(openPushPanel, 350);
         } catch (e) { toast(e.message || String(e), "err", 5000); b.disabled = false; }
       };

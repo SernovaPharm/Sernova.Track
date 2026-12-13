@@ -83,10 +83,13 @@ export function fmtTime(ts) {
 export function toDate(ts) {
   if (!ts) return null; if (ts.toDate) return ts.toDate(); const d = new Date(ts); return isNaN(d) ? null : d;
 }
-export function fmtDist(m) { return m == null ? "—" : m >= 1000 ? (m / 1000).toFixed(1) + (isEn() ? " km" : " كم") : Math.round(m) + (isEn() ? " m" : " م"); }
+export function fmtDist(m) { return m == null ? "—" : m >= 1000 ? (m / 1000).toFixed(1) + (isEn() ? " km" : " km") : Math.round(m) + (isEn() ? " m" : " m"); }
 export function pct(a, b) { return b > 0 ? Math.round(a * 100 / b) : 0; }
 export function chunk(arr, n) { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; }
-export function mapsLink(lat, lng) { return `https://www.google.com/maps?q=${lat},${lng}`; }
+export function mapsLink(lat, lng) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return "";
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
+}
 export function isoNow() { return new Date().toISOString(); }
 
 /* ---------- الخطط ---------- */
@@ -95,7 +98,10 @@ export function planItems(plan) {
   if (!plan || !plan.days || !validDayKey(plan.weekStart)) return [];
   const out = [];
   DAYS.forEach((d, i) => {
-    (Array.isArray(plan.days[d.key]) ? plan.days[d.key] : []).forEach((it, order) => out.push({ ...it, dayKey: planDayKey(plan.weekStart, i), order, planId: plan.id }));
+    (Array.isArray(plan.days[d.key]) ? plan.days[d.key] : []).forEach((it, order) => {
+      if (plan.status === "approved" && plan.approvedVisits && !plan.approvedVisits[d.key]?.includes(it.doctorId)) return;
+      out.push({ ...it, dayKey: planDayKey(plan.weekStart, i), order, planId: plan.id });
+    });
   });
   return out;
 }
@@ -121,9 +127,9 @@ export function mapColumns(headers) {
 }
 // rows: مصفوفة صفوف (الصف الأول عناوين). existingIds: Set. يرجع صفوفًا مع الحالة
 export function parseDoctorRows(rows, existingIds = new Set()) {
-  if (!rows.length) return { map: {}, items: [], error: "الملف فارغ" };
+  if (!rows.length) return { map: {}, items: [], error: "The file is empty" };
   const map = mapColumns(rows[0].map(String));
-  if (map.name === undefined) return { map, items: [], error: "لم أجد عمود اسم الطبيب. استخدم النموذج الجاهز." };
+  if (map.name === undefined) return { map, items: [], error: "No doctor name column found. Use the ready template." };
   const seen = new Set(), items = [];
   rows.slice(1).forEach((r, i) => {
     if (!r || r.every(c => String(c ?? "").trim() === "")) return;
@@ -132,21 +138,21 @@ export function parseDoctorRows(rows, existingIds = new Set()) {
       line: i + 2, name: g("name"), specialty: g("specialty"), area: g("area"), address: g("address"),
       phone: normPhone(g("phone")), repName: g("repName").replace(/\s+/g, " ")
     };
-    if (!it.name || !it.area) { it.state = "incomplete"; it.reason = !it.name ? "الاسم ناقص" : "المنطقة ناقصة"; }
+    if (!it.name || !it.area) { it.state = "incomplete"; it.reason = !it.name ? "Name missing" : "Area missing"; }
     else {
       it.id = doctorId(it.name, it.area);
-      if (seen.has(it.id)) { it.state = "dupfile"; it.reason = "مكرر داخل الملف"; }
-      else if (existingIds.has(it.id)) { it.state = "dupdb"; it.reason = "موجود مسبقًا"; seen.add(it.id); }
+      if (seen.has(it.id)) { it.state = "dupfile"; it.reason = "Duplicate inside the file"; }
+      else if (existingIds.has(it.id)) { it.state = "dupdb"; it.reason = "Already exists"; seen.add(it.id); }
       else { it.state = "ok"; seen.add(it.id); }
     }
     items.push(it);
   });
   return { map, items, error: null };
 }
-export const DOCTOR_TEMPLATE_HEADERS = ["اسم الطبيب", "التخصص", "المنطقة", "العنوان", "رقم الهاتف", "اسم المندوب"];
+export const DOCTOR_TEMPLATE_HEADERS = ["Doctor name", "Specialty", "Area", "Address", "Phone", "Rep name"];
 
 /* ---------- لقب الدكتور: يُعرض تلقائيًا قبل كل اسم طبيب ولا يتكرر ---------- */
 const DR_RE = /^(الدكتور|دكتور|د\.|د\/|د\s|dr[.\s])/i;
-export function drName(n) { const s = (typeof n === "string" ? n : n == null ? "" : String(n)).trim(); return !s || DR_RE.test(s) ? s : "د. " + s; }
+export function drName(n) { const s = (typeof n === "string" ? n : n == null ? "" : String(n)).trim(); return !s || DR_RE.test(s) ? s : "Dr. " + s; }
 export function stripDr(n) { const s = (typeof n === "string" ? n : n == null ? "" : String(n)).trim(); return s.replace(/^(الدكتور|دكتور|د\.|د\/|د\s|dr[.\s])\s*/i, ""); }
 export function drDays(days) { const o = {}; Object.entries(days && typeof days === "object" ? days : {}).forEach(([k, a]) => { o[k] = Array.isArray(a) ? a.map(it => it && typeof it === "object" ? { ...it, doctorName: drName(it.doctorName) } : it) : a; }); return o; }

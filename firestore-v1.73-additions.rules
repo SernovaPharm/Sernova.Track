@@ -1,0 +1,25 @@
+// =====================================================================
+// Sernova Track 1.73 — Field Force rules (ADD-ON ONLY)
+// Do NOT replace your whole rules file with this one.
+// Paste the block below INSIDE your existing
+//     match /databases/{database}/documents { ... }
+// block (next to the products rule), then Publish.
+// It only adds employees / managers / teams, readable and writable by the
+// full manager (role = manager) exactly like the other admin pages.
+// Supervisors and reps get nothing new. Existing rules are untouched.
+// =====================================================================
+
+    // v1.73: سجلات Field Force (بيانات فقط: موظفين / مديرين / فرق). مفيش حسابات دخول هنا.
+    // القراءة والكتابة للمدير العام فقط — نفس حدود باقي صفحات الإدارة، من غير أي توسيع.
+    match /employees/{id} {
+      allow read: if isFull();
+      allow create, update, delete: if isFull();
+    }
+    match /managers/{id} {
+      allow read: if isFull();
+      allow create, update, delete: if isFull();
+    }
+    match /teams/{id} {
+      allow read: if isFull();
+      allow create, update, delete: if isFull();
+    }

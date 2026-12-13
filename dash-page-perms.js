@@ -50,11 +50,11 @@ async function load() {
   const [sups, all] = await Promise.all([listSupervisors().catch(() => []), listPerms().catch(() => new Map())]);
   st.all = all;
   // معرّف حساب الدخول للمندوب = authUid (وهو نفس معرّف مستند users في النسخة الحقيقية)
-  const reps = [...state.reps.values()].map((r) => ({ uid: r.id, alt: r.authUid && r.authUid !== r.id ? r.authUid : "", name: r.name, role: "rep", sub: `مندوب · ${r.code || ""}${r.area ? " · " + r.area : ""}`, extra: `${r.code || ""} ${r.email || ""} ${r.phone || ""} ${r.area || ""}` }));
-  const mgrs = [{ uid: state.uid, name: (state.me?.name || "المدير") + " (أنت)", role: "manager", sub: "المدير العام" }]
-    .concat(sups.map((s) => ({ uid: s.uid, name: s.name || s.email || "مشرف", role: "supervisor", sub: "مدير فريق · " + (s.email || "") })));
+  const reps = [...state.reps.values()].map((r) => ({ uid: r.id, alt: r.authUid && r.authUid !== r.id ? r.authUid : "", name: r.name, role: "rep", sub: `rep · ${r.code || ""}${r.area ? " · " + r.area : ""}`, extra: `${r.code || ""} ${r.email || ""} ${r.phone || ""} ${r.area || ""}` }));
+  const mgrs = [{ uid: state.uid, name: (state.me?.name || "Manager") + " (you)", role: "manager", sub: "General manager" }]
+    .concat(sups.map((s) => ({ uid: s.uid, name: s.name || s.email || "Supervisor", role: "supervisor", sub: "Team manager · " + (s.email || "") })));
   st.users = mgrs.concat(reps);
-  st.users.forEach((u) => { u.q = norm([u.name, u.sub, u.extra || "", u.role === "rep" ? "مندوب rep" : "مدير manager supervisor"].join(" ")); });
+  st.users.forEach((u) => { u.q = norm([u.name, u.sub, u.extra || "", u.role === "rep" ? "rep" : "manager"].join(" ")); });
   st.areas = [...new Set([...state.doctors.values()].map((d) => S(d.area)).concat([...state.reps.values()].map((r) => S(r.area))).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
   if (!st.uid || !st.users.some((u) => u.uid === st.uid)) st.uid = reps[0]?.uid || st.users[0].uid;
   st.ready = true;
@@ -69,19 +69,19 @@ function bodyHtml() {
   const areasSel = areaList(p) || [];
   const secs = groups.map((g) => {
     const off = g.items.filter((it) => !can(p, g.g, it.k)).length;
-    return `<div class="pm-sec"><h6>${esc(g.l)}<span class="badge-soft b-${off ? "danger" : "success"}">${off ? off + " محجوب" : "الكل مسموح"}</span></h6>
+    return `<div class="pm-sec"><h6>${esc(g.l)}<span class="badge-soft b-${off ? "danger" : "success"}">${off ? off + " blocked" : "All allowed"}</span></h6>
       <div class="pm-grid">${g.items.map((it) => {
         const on = p && p[g.g] && p[g.g][it.k] === false ? false : true;
         const rg = rangeOf(p, g.g, it.k), rs = rangeState(p, g.g, it.k);
-        const tag = rs === "active" ? `<span class="pm-tag act">مؤقتة</span>` : rs === "expired" ? `<span class="pm-tag exp">انتهت</span>` : rs === "before" ? `<span class="pm-tag bef">لم تبدأ</span>` : "";
+        const tag = rs === "active" ? `<span class="pm-tag act">Timed</span>` : rs === "expired" ? `<span class="pm-tag exp">Expired</span>` : rs === "before" ? `<span class="pm-tag bef">Not started</span>` : "";
         return `<div class="pm-row ${can(p, g.g, it.k) ? "" : "off"}"><label class="pm-h" style="margin:0;cursor:pointer"><span>${esc(it.l)}${tag}</span><input type="checkbox" class="form-check-input" data-g="${g.g}" data-k="${it.k}" ${on ? "checked" : ""}></label>
-          <div class="pm-rng"><span>من</span><input type="date" class="form-control" data-rg="from" data-g="${g.g}" data-k="${it.k}" value="${rg.from}"><span>إلى</span><input type="date" class="form-control" data-rg="to" data-g="${g.g}" data-k="${it.k}" value="${rg.to}"></div></div>`;
+          <div class="pm-rng"><span>From</span><input type="date" class="form-control" data-rg="from" data-g="${g.g}" data-k="${it.k}" value="${rg.from}"><span>To</span><input type="date" class="form-control" data-rg="to" data-g="${g.g}" data-k="${it.k}" value="${rg.to}"></div></div>`;
       }).join("")}</div></div>`;
   }).join("");
-  const note = `<div class="pm-note">خانتا «من / إلى» اختياريتان: لو حددتهم تسري الصلاحية (وهي مفعّلة) داخل المدى فقط، وخارجه تتقفل لوحدها بدون ما ترجع تعدّل. سيبهم فاضيين = بلا تاريخ.</div>`;
-  const areaSec = `<div class="pm-sec"><h6>المناطق المسموحة<span class="badge-soft b-${areasSel.length ? "gold" : "success"}">${areasSel.length ? areasSel.length + " منطقة" : "كل المناطق"}</span></h6>
-    <div class="pm-areas">${st.areas.length ? st.areas.map((a) => `<label class="pm-chip"><input type="checkbox" class="form-check-input" data-area="${esc(a)}" ${areasSel.includes(a) ? "checked" : ""}>${esc(a)}</label>`).join("") : `<span class="pm-note">لا توجد مناطق مسجّلة بعد (تُضاف مع الأطباء والمناديب).</span>`}</div>
-    <div class="pm-note">لو ما اخترتش أي منطقة = كل المناطق متاحة، وقوائم الفلترة تعرض الكل.</div></div>`;
+  const note = `<div class="pm-note">The "from / to" fields are optional: if you set them, the permission (while enabled) applies only inside the range and locks itself outside it without changing back. Leave them empty for no date limit.</div>`;
+  const areaSec = `<div class="pm-sec"><h6>Allowed areas<span class="badge-soft b-${areasSel.length ? "gold" : "success"}">${areasSel.length ? areasSel.length + " areas" : "All areas"}</span></h6>
+    <div class="pm-areas">${st.areas.length ? st.areas.map((a) => `<label class="pm-chip"><input type="checkbox" class="form-check-input" data-area="${esc(a)}" ${areasSel.includes(a) ? "checked" : ""}>${esc(a)}</label>`).join("") : `<span class="pm-note">No areas registered yet (they are added with doctors and reps).</span>`}</div>
+    <div class="pm-note">If you pick no area, all areas are allowed and the filter lists show everything.</div></div>`;
   return note + secs + areaSec;
 }
 
@@ -91,7 +91,7 @@ function readForm(host) {
   GROUPS.forEach((g) => { data[g.g] = {}; data.ranges[g.g] = {}; g.items.forEach((it) => { data.ranges[g.g][it.k] = { from: "", to: "" }; }); });
   host.querySelectorAll("input[type=checkbox][data-g]").forEach((cb) => { data[cb.dataset.g][cb.dataset.k] = !!cb.checked; });
   host.querySelectorAll("input[data-rg]").forEach((i) => { if (data.ranges[i.dataset.g] && data.ranges[i.dataset.g][i.dataset.k]) data.ranges[i.dataset.g][i.dataset.k][i.dataset.rg] = i.value || ""; });
-  for (const g of GROUPS) for (const it of g.items) { const r = data.ranges[g.g][it.k]; if (r.from && r.to && r.from > r.to) throw new Error("في صلاحية «" + it.l + "»: تاريخ البداية بعد تاريخ النهاية"); }
+  for (const g of GROUPS) for (const it of g.items) { const r = data.ranges[g.g][it.k]; if (r.from && r.to && r.from > r.to) throw new Error("In permission \"" + it.l + "\": the start date is after the end date"); }
   data.areas = [...host.querySelectorAll("input[data-area]")].filter((c) => c.checked).map((c) => c.dataset.area);
   return data;
 }
@@ -99,21 +99,21 @@ function readForm(host) {
 function paint(host) {
   const u = userOf(), p = permsOf(st.uid), n = restrictedCount(p);
   host.innerHTML = `<div class="card-x"><div class="pm-top">
-      <div class="pm-cb"><label class="form-label fw-bold">المستخدم</label>
+      <div class="pm-cb"><label class="form-label fw-bold">User</label>
         <button type="button" id="pm-btn" class="form-select pm-btn">${esc(u.name)} — ${esc(u.sub)}</button>
         <div id="pm-panel" class="pm-panel" hidden>
-          <input id="pm-q" class="form-control" type="search" autocomplete="off" placeholder="🔍 ابحث بأي جزء من الاسم أو الكود · Search">
+          <input id="pm-q" class="form-control" type="search" autocomplete="off" placeholder="🔍 Search by any part of the name or code">
           <div class="pm-cnt" id="pm-cnt"></div>
           <div id="pm-list" class="pm-list"></div></div></div>
-      <div style="flex:none"><button class="btn btn-gold px-4" id="pm-save"><i class="bi bi-check2-circle ms-1"></i> حفظ الصلاحيات</button></div>
-      <div style="flex:none"><button class="btn btn-soft" id="pm-reset"><i class="bi bi-arrow-counterclockwise ms-1"></i> إرجاع للافتراضي</button></div>
+      <div style="flex:none"><button class="btn btn-gold px-4" id="pm-save"><i class="bi bi-check2-circle ms-1"></i> Save permissions</button></div>
+      <div style="flex:none"><button class="btn btn-soft" id="pm-reset"><i class="bi bi-arrow-counterclockwise ms-1"></i> Reset to default</button></div>
     </div>
-    <div class="pm-note" id="pm-state">${n ? `<b style="color:var(--gold,#C9A24B)">هذا المستخدم مقيّد الآن (${n} بند)</b>` : "هذا المستخدم بلا قيود — يرى كل شيء كما هو الآن."} · التغيير يوصل له لحظيًا بدون إعادة دخول.</div></div>
+    <div class="pm-note" id="pm-state">${n ? `<b style="color:var(--gold,#C9A24B)">This user is restricted now (${n} items)</b>` : "This user has no restrictions — they see everything as it is now."} · Changes reach the user immediately without signing in again.</div></div>
     <div class="card-x mt-3" id="pm-body">${bodyHtml()}</div>`;
   const panel = $("#pm-panel", host), qi = $("#pm-q", host), list = $("#pm-list", host);
   const fill = () => {
     const shown = st.users.filter((x) => matches(x, qi.value));
-    $("#pm-cnt", host).textContent = qi.value ? (shown.length ? shown.length + " نتيجة" : "لا توجد نتائج") : "";
+    $("#pm-cnt", host).textContent = qi.value ? (shown.length ? shown.length + " results" : "No results") : "";
     list.innerHTML = shown.map((x) => `<div class="pm-item ${x.uid === st.uid ? "cur" : ""}" data-uid="${esc(x.uid)}"><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></div>`).join("");
     list.querySelectorAll(".pm-item").forEach((el) => el.onclick = () => { st.uid = el.dataset.uid; paint(host); });
   };
@@ -134,7 +134,7 @@ function paint(host) {
       const alt = userOf().alt;
       if (alt) { st.all.delete(alt); clearPerms(alt).catch(() => {}); } // نظّف المستند القديم لو كان على معرّف حساب الدخول
       paint(host);
-      toast("تم حفظ الصلاحيات وتحديثها للمستخدم فورًا", "ok");
+      toast("Permissions saved and updated for the user immediately", "ok");
     } catch (x) { toast(x.message || String(x), "err", 5000); b.disabled = false; }
   };
   $("#pm-reset", host).onclick = async (e) => {
@@ -145,18 +145,18 @@ function paint(host) {
       const alt2 = userOf().alt;
       if (alt2) { st.all.delete(alt2); clearPerms(alt2).catch(() => {}); }
       paint(host);
-      toast("رجع المستخدم للصلاحيات الافتراضية (كل شيء مسموح)", "ok");
+      toast("User returned to default permissions (everything allowed)", "ok");
     } catch (x) { toast(x.message || String(x), "err", 5000); b.disabled = false; }
   };
 }
 
 export default {
-  title: "الصلاحيات",
+  title: "Permissions",
   async render(host) {
     css();
     if (!st.ready) {
       host.innerHTML = skeleton(3);
-      try { await load(); } catch (e) { host.innerHTML = `<div class="alert alert-danger">تعذر تحميل الصلاحيات: ${esc(e.message)}</div>`; return; }
+      try { await load(); } catch (e) { host.innerHTML = `<div class="alert alert-danger">Could not load permissions: ${esc(e.message)}</div>`; return; }
     }
     paint(host);
   }

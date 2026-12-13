@@ -25,15 +25,15 @@ function registration() {
 
 // يطلب السماح ويرجّع رمز الجهاز (token) — أو يرمي خطأ برسالة عربية واضحة
 export async function enablePush() {
-  if (!pushConfigured()) throw new Error("الإشعارات غير مفعّلة في هذا الإصدار بعد (مفتاح الإشعارات لم يُضف)");
-  if (!pushSupported()) throw new Error("هذا المتصفح لا يدعم إشعارات الهاتف. افتح الموقع في Chrome، لا داخل تطبيق WebView");
+  if (!pushConfigured()) throw new Error("Notifications are not enabled in this build yet (the notifications key has not been added)");
+  if (!pushSupported()) throw new Error("This browser does not support phone notifications. Open the site in Chrome, not inside a WebView app");
   const perm = pushPermission() === "granted" ? "granted" : await Notification.requestPermission();
-  if (perm !== "granted") throw new Error("لم يُسمح بالإشعارات. افتح إعدادات الموقع في المتصفح واسمح بالإشعارات ثم أعد المحاولة");
+  if (perm !== "granted") throw new Error("Notifications were not allowed. Open the site settings in the browser, allow notifications, then try again");
   const reg = await registration();
   const mod = await import(MSG);
   const messaging = mod.getMessaging(app);
   const token = await mod.getToken(messaging, { vapidKey: PUSH_VAPID, serviceWorkerRegistration: reg });
-  if (!token) throw new Error("تعذر الحصول على رمز الجهاز من جوجل");
+  if (!token) throw new Error("Could not get the device token from Google");
   return token;
 }
 

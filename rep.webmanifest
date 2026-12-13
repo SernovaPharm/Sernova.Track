@@ -1,9 +1,9 @@
 {
-  "name": "سيرنوفا - تطبيق المندوب",
-  "short_name": "سيرنوفا",
-  "description": "تسجيل زيارات مناديب شركات الأدوية",
-  "lang": "ar",
-  "dir": "rtl",
+  "name": "Sernova Track - Rep",
+  "short_name": "Sernova",
+  "description": "Pharma rep visit tracking",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "./rep.html",
   "scope": "./",
   "display": "standalone",
@@ -11,8 +11,23 @@
   "background_color": "#0B1F3A",
   "theme_color": "#0B1F3A",
   "icons": [
-    { "src": "./icon-192-v2.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./icon-512-v2.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "./icon-maskable-512-v2.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "./icon-192-v2.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512-v2.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512-v2.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
